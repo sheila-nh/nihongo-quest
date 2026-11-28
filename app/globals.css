@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+/* The anime theme is light-only; `dark:` only applies with an explicit .dark class */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #fcf3e3; /* cream, matches bg-sakura.jpg */
+  --fg: #3d2b26; /* cocoa text */
+  --card: #ffffff;
+  --muted: #8c7a72;
+  --line: #eadfd5; /* soft dividers */
+  --outline: #5b4339; /* sticker-style card outline */
+  --accent: #e9789a; /* sakura pink */
+  --accent-soft: #fde4eb;
+  --pink: #f9c8d5;
+  --sky: #bcdcf6;
+  --sky-soft: #e4f1fc;
+  --blue: #3e78c9;
+  --toggle: #5a9be0;
+  --bubble-tutor: #efefef;
+  --bubble-user: #d4f1ce;
+  --stage-top: #ffe9f1;
+  --stage-bottom: #f3ecff;
+}
+
+@theme inline {
+  --font-sans: var(--font-nunito), var(--font-rounded-jp), sans-serif;
+}
+
+body {
+  color: var(--fg);
+  font-family: var(--font-nunito), var(--font-rounded-jp), "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  background: var(--bg) url("/img/bg-sakura.jpg") center / cover no-repeat fixed;
+}
+
+.jp {
+  font-family: var(--font-rounded-jp), "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+}
+ruby {
+  /* keep kanji together when the furigana is longer than the kanji (勉強 → べんきょう) */
+  ruby-align: center;
+}
+rt {
+  font-size: 0.5em;
+  color: var(--muted);
+  ruby-align: center;
+  letter-spacing: -0.02em;
+}
+.hide-rt rt {
+  visibility: hidden;
+}
+
+/* Classroom stage behind the avatar */
+.stage {
+  background: #f6e7d6 url("/img/classroom.jpg") center 40% / cover no-repeat;
+}
+
+@layer components {
+  /* White card with a cocoa outline and a soft "sticker" drop */
+  .card {
+    @apply rounded-[18px] border-[1.5px] border-[var(--outline)] bg-[var(--card)];
+    box-shadow: 0 3px 0 rgb(91 67 57 / 0.12), 0 8px 24px rgb(91 67 57 / 0.08);
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-[var(--outline)]/70 bg-[var(--card)] px-3.5 py-1.5 text-sm font-semibold transition hover:-translate-y-px hover:border-[var(--outline)] disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[var(--outline)] bg-[var(--sky)] px-5 py-2.5 font-bold text-[var(--fg)] transition hover:-translate-y-px hover:brightness-105 disabled:translate-y-0 disabled:opacity-45;
+    box-shadow: 0 2px 0 rgb(91 67 57 / 0.25);
+  }
+  .btn-pink {
+    @apply bg-[var(--pink)];
+  }
+  .chip {
+    @apply rounded-full border-[1.5px] border-[var(--line)] bg-white px-3 py-1 text-xs font-semibold text-[var(--muted)] transition hover:border-[var(--accent)];
+  }
+  .chip-on {
+    @apply border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--fg)];
+  }
+  .field {
+    @apply mt-1 block w-full rounded-full border-[1.5px] border-[var(--outline)]/60 bg-white px-4 py-2.5 outline-none focus:border-[var(--outline)] focus:ring-4 focus:ring-[var(--sky)]/60;
+  }
+  .seg {
+    @apply inline-flex overflow-hidden rounded-full border-[1.5px] border-[var(--outline)]/60 bg-white text-xs font-semibold;
+  }
+  .seg > button {
+    @apply px-3 py-1 text-[var(--muted)] transition;
+  }
+  .seg > button[aria-pressed="true"] {
+    @apply bg-[var(--sky)] text-[var(--fg)];
+  }
+  /* Toggle switch (used with role="switch" aria-checked) */
+  .switch {
+    @apply relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-[#d9d6d3] transition;
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.15);
+  }
+  .switch::after {
+    content: "";
+    @apply absolute left-0.5 h-5 w-5 rounded-full bg-white transition-transform;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  }
+  .switch[aria-checked="true"] {
+    @apply bg-[var(--toggle)];
+  }
+  .switch[aria-checked="true"]::after {
+    @apply translate-x-5;
+  }
+}
+
+.dots::after {
+  content: "•••";
+  letter-spacing: 2px;
+  animation: dots 1.2s infinite;
+}
+@keyframes dots {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* Speech bubble pop-in over the classroom */
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.85) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.pop {
+  animation: pop 0.25s ease-out;
+}
+
+/* Slim, soft scrollbars */
+.scroll-soft {
+  scrollbar-width: thin;
+  scrollbar-color: #cfc6c0 transparent;
+}
+
+/* Phones: iOS Safari zooms into inputs under 16px when they get focus */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea {
+    font-size: 16px;
+  }
+}

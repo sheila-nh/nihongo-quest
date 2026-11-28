@@ -1,0 +1,728 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { buildLesson, splitLang, type LessonSection, type LessonStep } from "@/lib/lesson";
+import { createPortal } from "react-dom";
+import SpeakButton from "./SpeakButton";
+import MicButton from "./MicButton";
+import { transcriptFor, useVoiceInput, type VoiceResult } from "./useVoiceInput";
+import type { MatchResult } from "@/lib/match";
+import JpText from "./JpText";
+import Formula from "./Formula";
+import MixedText from "./MixedText";
+import { Seg } from "./AppShell";
+import type { AppApi } from "./useApp";
+import {
+  LEARNED_AT,
+  LEVEL_NAMES,
+  SLOT_LABELS,
+  type CheckDTO,
+  type DrillDTO,
+  type PatternDetail,
+  type PatternSummary,
+} from "@/lib/phraseTypes";
+
+/** Plain-text title for the <select> (options can't hold furigana): "〜をください (~o kudasai)" */
+const titleText = (p: PatternSummary, s: { scriptMode: string }) =>
+  s.scriptMode === "romaji" ? p.titleRendered.romaji : s.scriptMode === "kana" ? p.title : `${p.title} (${p.titleRendered.romaji})`;
+
+export default function PhrasesView({ api }: { api: AppApi }) {
+  const [list, setList] = useState<PatternSummary[] | null>(null);
+  const [slug, setSlug] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Refresh the list (and progress) whenever we come back to it
+    if (slug) return;
+    fetch("/api/phrases")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+      .then(setList)
+      .catch((e) => setError(e.message));
+  }, [slug]);
+
+  /** Keep the picker's ⭐ marks current while drilling */
+  const onProgress = (s: string, correct: number) => setList((l) => l?.map((p) => (p.slug === s ? { ...p, correct } : p)) ?? l);
+
+  const levels = [...new Set((list ?? []).map((p) => p.level))];
+  const learned = (list ?? []).filter((p) => p.correct >= LEARNED_AT).length;
+
+  const toolbar = list && (
+    <>
+      <label className="card flex h-10 min-w-0 flex-1 basis-0 items-center gap-1 !rounded-xl pl-3 pr-1 text-sm sm:h-12 sm:flex-none sm:basis-auto sm:text-base">
+        <span className="hidden text-[var(--muted)] sm:inline">Pattern:</span>
+        <select
+          value={slug ?? ""}
+          onChange={(e) => setSlug(e.target.value || null)}
+          className="min-w-0 flex-1 cursor-pointer bg-transparent py-1 pr-1 font-bold outline-none sm:max-w-[22rem]"
+        >
+          <option value="">
+            📚 All patterns · ⭐ {learned}/{list.length}
+          </option>
+          {levels.map((lv) => (
+            <optgroup key={lv} label={`Level ${lv} · ${LEVEL_NAMES[lv]?.name ?? ""}`}>
+              {list
+                .filter((p) => p.level === lv)
+                .map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.correct >= LEARNED_AT ? "⭐ " : ""}
+                    {p.alias || p.meaning} — {titleText(p, api.settings)}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <Seg value={api.settings.register} onChange={(v) => api.setSetting("register", v)} options={[["polite", "Polite"], ["casual", "Casual"]]} />
+    </>
+  );
+
+  return (
+    <>
+      {api.toolbarEl && toolbar && createPortal(toolbar, api.toolbarEl)}
+      {slug ? (
+        <PatternView key={slug} slug={slug} api={api} onBack={() => setSlug(null)} onProgress={onProgress} />
+      ) : (
+        <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-4 py-5">
+          <div className="mx-auto max-w-3xl space-y-6">
+            <div>
+              <h1 className="text-2xl font-extrabold">
+                <span className="jp text-[var(--accent)]">やさしい</span> Phrase 🧩
+              </h1>
+              <p className="text-sm text-[var(--muted)]">
+                One pattern at a time — <b>verb form + attachment = a useful phrase</b>. Learn one pattern and you can make many sentences.
+              </p>
+              {list && (
+                <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
+                  ⭐ {learned} / {list.length} patterns learned
+                </p>
+              )}
+            </div>
+            {error && <p className="text-sm text-red-500">{error}</p>}
+            {!list && !error && <p className="text-sm text-[var(--muted)]">Loading…</p>}
+            {levels.map((lv) => (
+              <section key={lv}>
+                <h2 className="mb-2 flex flex-wrap items-baseline gap-2">
+                  <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-sm font-bold">
+                    Level {lv} · {LEVEL_NAMES[lv]?.name}
+                  </span>
+                  <span className="jp text-xs text-[var(--muted)]">{LEVEL_NAMES[lv]?.hint}</span>
+                </h2>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {list!
+                    .filter((p) => p.level === lv)
+                    .map((p) => (
+                      <button
+                        key={p.slug}
+                        onClick={() => setSlug(p.slug)}
+                        className="flex items-center gap-3 rounded-2xl border-[1.5px] border-[var(--line)] bg-white px-4 py-3 text-left transition hover:-translate-y-px hover:border-[var(--accent)] hover:shadow-[0_3px_0_rgb(233_120_154/0.25)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          {p.alias && <div className="truncate text-[11px] font-bold uppercase tracking-wide text-[var(--accent)]">{p.alias}</div>}
+                          <div className="font-semibold">
+                            <JpText {...p.titleRendered} settings={api.settings} size="sm" />
+                          </div>
+                          <div className="truncate text-xs text-[var(--muted)]">{p.meaning}</div>
+                        </div>
+                        <Progress correct={p.correct} />
+                      </button>
+                    ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Progress({ correct }: { correct: number }) {
+  if (correct >= LEARNED_AT) return <span title="Learned">⭐</span>;
+  return (
+    <span className="flex gap-0.5" title={`${correct}/${LEARNED_AT} correct`}>
+      {Array.from({ length: LEARNED_AT }, (_, i) => (
+        <span key={i} className={`h-2 w-2 rounded-full ${i < correct ? "bg-[var(--accent)]" : "bg-[var(--line)]"}`} />
+      ))}
+    </span>
+  );
+}
+
+/** Show a template like "{te}ください" as  [て-form] + ください */
+/** Sakura's ways of celebrating a correct answer */
+const CELEBRATIONS = ["clap", "cheer", "thumbsUp", "wink"] as const;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Roughly how long a line takes to read when the voice is off */
+const readingMs = (text: string) => Math.max(1400, text.length * (/[\u3040-\u9fff]/.test(text) ? 160 : 60));
+
+function PatternView({
+  slug,
+  api,
+  onBack,
+  onProgress,
+}: {
+  slug: string;
+  api: AppApi;
+  onBack: () => void;
+  onProgress: (slug: string, correct: number) => void;
+}) {
+  const { settings } = api;
+  const reg = settings.register;
+  const [p, setP] = useState<PatternDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Lesson: sections appear one by one while Sakura explains them
+  const [revealed, setRevealed] = useState(Infinity);
+  const [current, setCurrent] = useState<LessonSection | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const runRef = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const apiRef = useRef(api);
+  useEffect(() => {
+    apiRef.current = api;
+  });
+
+  const steps = useMemo(() => (p ? buildLesson(p, reg, settings.speakMode) : []), [p, reg, settings.speakMode]);
+
+  const play = async (lesson: LessonStep[]) => {
+    const run = ++runRef.current;
+    const a = () => apiRef.current;
+    const voice = a().settings.autoSpeak;
+    const prefetch = (st?: LessonStep) => voice && st?.lines.forEach((l) => a().prefetchSpeech(l.text, l.lang));
+    a().stopSpeaking();
+    a().setMood("happy");
+    setPlaying(true);
+    setRevealed(0);
+    prefetch(lesson[0]);
+    for (let i = 0; i < lesson.length; i++) {
+      if (run !== runRef.current) return;
+      const st = lesson[i];
+      setRevealed(i + 1);
+      setCurrent(st.section);
+      // Body language: point at the panel while explaining it, nod to open and to hand over the drill
+      if (st.section === "intro") {
+        a().setPose("idle");
+        a().gesture("nod");
+      } else if (st.section === "drill") {
+        a().setPose("idle");
+        a().gesture("thumbsUp");
+      } else a().setPose("explaining");
+      a().say(st.caption.length > 110 ? st.caption.slice(0, 108) + "…" : st.caption);
+      prefetch(lesson[i + 1]);
+      for (const line of st.lines) {
+        if (run !== runRef.current) return;
+        if (voice) await a().speak(line.text, { lang: line.lang, mood: "happy", id: "lesson" });
+        else await sleep(readingMs(line.text));
+      }
+      await sleep(300);
+    }
+    if (run !== runRef.current) return;
+    a().setPose("idle");
+    setPlaying(false);
+    setCurrent(null);
+  };
+
+  const skip = () => {
+    runRef.current++;
+    api.stopSpeaking();
+    api.setPose("idle");
+    setRevealed(Infinity);
+    setPlaying(false);
+    setCurrent(null);
+    api.say(api.settings.speakMode ? "Your turn! Tap 🎤 and say the phrase" : "Your turn! Make the phrase in the box ✍️");
+  };
+
+  useEffect(() => {
+    fetch(`/api/phrases/${slug}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+      .then((d: PatternDetail) => {
+        setP(d);
+        // First visit to a pattern: Sakura walks through it. Afterwards everything shows at once (▶ Explain again replays it)
+        if (d.attempts === 0) void play(buildLesson(d, apiRef.current.settings.register, apiRef.current.settings.speakMode));
+        else api.say(`「${d.title}」(${d.titleRendered.romaji}) — ${d.meaning}. Tap ▶ if you want me to explain again ✨`);
+      })
+      .catch((e) => setError(e.message));
+    return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a run counter, not a DOM ref
+      runRef.current++; // stop the lesson when leaving the pattern
+      apiRef.current.stopSpeaking();
+      apiRef.current.setPose("idle");
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per pattern
+  }, [slug]);
+
+  // Keep the section Sakura is talking about in view
+  useEffect(() => {
+    if (!current) return;
+    const el = scrollRef.current?.querySelector(`[data-section="${current}"]`);
+    setTimeout(() => el?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+  }, [current]);
+
+  if (error) return <p className="p-4 text-sm text-red-500">{error}</p>;
+  if (!p) return <p className="p-4 text-sm text-[var(--muted)]">Loading…</p>;
+
+  /** A section is visible once its lesson step has started (sections without a step show with the previous one) */
+  const shown = (section: LessonSection) => {
+    const i = steps.findIndex((st) => st.section === section);
+    return i < 0 || i < revealed;
+  };
+  const focus = (section: LessonSection) =>
+    `pop transition-shadow ${current === section ? "ring-2 ring-[var(--accent)]/60 ring-offset-2" : ""}`;
+  const stepNo = Math.min(revealed, steps.length);
+
+  return (
+    <div ref={scrollRef} className="scroll-soft min-h-0 flex-1 overflow-y-auto px-4 py-5">
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={onBack} className="btn">
+            ← All patterns
+          </button>
+          <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-xs font-bold">
+            Level {p.level} · {LEVEL_NAMES[p.level]?.name}
+          </span>
+          <button
+            onClick={() => api.setSetting("speakMode", !settings.speakMode)}
+            className="btn ml-auto"
+            title={settings.speakMode ? "Switch to typing answers" : "Switch back to speaking answers"}
+          >
+            {settings.speakMode ? "🙊 I can't speak now" : "🎤 I can speak now"}
+          </button>
+          {!playing && (
+            <button onClick={() => void play(steps)} className="btn btn-pink" title="Sakura explains this pattern step by step">
+              ▶ Explain again
+            </button>
+          )}
+        </div>
+
+        {playing &&
+          api.stageCornerEl &&
+          // Walkthrough status floats on Sakura's stage (bottom-right), so it never covers the lesson
+          createPortal(
+            <div className="pop flex items-center gap-2 rounded-full border-[1.5px] border-white/80 bg-white/90 py-1 pl-3 pr-1 text-xs font-semibold text-[var(--muted)] shadow backdrop-blur">
+              <span className="animate-pulse" title="Sakura is explaining…">🎓</span>
+              <span className="flex gap-0.5" aria-label={`Sakura is explaining: step ${stepNo} of ${steps.length}`}>
+                {steps.map((st, i) => (
+                  <span key={st.section} className={`h-1.5 w-3 rounded-full ${i < stepNo ? "bg-[var(--accent)]" : "bg-[var(--line)]"}`} />
+                ))}
+              </span>
+              <button onClick={skip} className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[var(--fg)] transition hover:bg-[var(--pink)]" title="Skip the explanation">
+                Skip ⏭
+              </button>
+            </div>,
+            api.stageCornerEl,
+          )}
+
+        <section data-section="intro" className={`rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5 ${focus("intro")}`}>
+          {p.alias && <div className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">{p.alias}</div>}
+          <h1 className="text-3xl font-extrabold text-[var(--accent)]">
+            <JpText {...p.titleRendered} settings={settings} size="lg" />
+          </h1>
+          <p className="mt-1 text-lg">{p.meaning}</p>
+          {shown("formula") && (
+            <div data-section="formula" className={`mt-3 rounded-2xl border-[1.5px] border-dashed border-[var(--pink)] bg-[var(--accent-soft)] px-4 py-3 ${focus("formula")}`}>
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">{reg} formula</div>
+              <Formula template={reg === "polite" ? p.politeTemplate : p.casualTemplate} parts={p.formulaParts} settings={settings} />
+            </div>
+          )}
+          {shown("note") && p.note && (
+            <p data-section="note" className={`mt-3 rounded-xl px-1 text-sm text-[var(--muted)] ${focus("note")}`}>
+              💡 <MixedText segments={p.noteRendered} settings={settings} />
+            </p>
+          )}
+        </section>
+
+        {shown("ex0") && (
+          <section className="space-y-2">
+            <h2 className="flex flex-wrap items-baseline gap-2 font-bold">
+              📝 Examples
+              {settings.speakMode && <span className="text-xs font-semibold text-[var(--muted)]">🔊 listen, then 🎤 repeat after Sakura</span>}
+            </h2>
+            {p.examples.map((ex, i) => {
+              if (!shown(`ex${i}`)) return null;
+              const id = `${slug}-ex-${i}`;
+              const text = reg === "polite" ? ex.polite : ex.casual;
+              return (
+                <div key={i} data-section={`ex${i}`} className={`flex items-start gap-3 rounded-2xl bg-[var(--bubble-tutor)] px-4 py-3 ${focus(`ex${i}`)}`}>
+                  <div className="flex-1">
+                    <JpText {...ex.rendered[reg]} settings={settings} />
+                    {settings.english && <p className="mt-1 text-sm text-[var(--muted)]">{ex.english}</p>}
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <SpeakButton playing={api.speakingId === id} onClick={() => void api.speak(text, { id, mood: "happy" })} />
+                    {settings.speakMode && <ShadowExample api={api} target={text} />}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {shown("drill") && (
+          <div data-section="drill" className={`space-y-5 rounded-2xl ${focus("drill")}`}>
+            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} />
+
+            <section className="flex flex-col items-center gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--sky)] bg-[var(--sky-soft)]/60 p-5 text-center">
+              <p className="text-sm text-[var(--muted)]">Ready to use it for real? Sakura will set up situations from daily life in Japan.</p>
+              <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
+                💬 Practise in a conversation
+              </button>
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The target sentence in kana with the parts the learner missed highlighted */
+function Marks({ match }: { match: MatchResult }) {
+  return (
+    <span className="jp text-base tracking-wide">
+      {match.marks.map((m, i) => (
+        <span key={i} className={m.ok ? "text-emerald-700" : "rounded bg-red-100 text-red-600 underline decoration-wavy underline-offset-4"}>
+          {m.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** "Repeat after Sakura" on an example: scored by kana match, never required */
+function ShadowExample({ api, target }: { api: AppApi; target: string }) {
+  const voice = useVoiceInput(api.setPose);
+  const [res, setRes] = useState<VoiceResult | null>(null);
+
+  const go = async () => {
+    api.stopSpeaking();
+    setRes(null);
+    const r = await voice.record({ target }); // no prompt: hinting the sentence would inflate the score
+    if (!r?.match) return;
+    setRes(r);
+    const pct = Math.round(r.match.score * 100);
+    if (r.match.score >= 0.8) {
+      api.setMood("happy");
+      api.gesture("thumbsUp");
+      api.say(`上手！ ${pct}% match 🎉`);
+      if (api.settings.autoSpeak) void api.speak("上手です！", { mood: "happy" });
+    } else {
+      api.setMood("relaxed");
+      api.gesture("tilt");
+      api.say(`${pct}% — listen once more, then try again 🌸`);
+      if (api.settings.autoSpeak) void api.speak(target, { mood: "relaxed", slow: true });
+    }
+  };
+
+  const pct = res?.match ? Math.round(res.match.score * 100) : null;
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <MicButton size="sm" state={voice.state} level={voice.level} onStart={() => void go()} onStop={voice.stop} title="Repeat after Sakura" />
+      {voice.error && <span className="max-w-48 text-right text-[11px] text-red-500">{voice.error}</span>}
+      {pct !== null && (
+        <span
+          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${pct >= 80 ? "bg-[var(--bubble-user)] text-emerald-800" : pct >= 50 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-700"}`}
+        >
+          {pct >= 80 ? `${pct}% 上手！` : `${pct}%`}
+        </span>
+      )}
+      {res?.match && res.match.score < 1 && (
+        <span className="text-right text-[11px] text-[var(--muted)]">
+          <Marks match={res.match} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Items already shown this round, per pattern — kept for the browser session so leaving and coming back continues the round */
+const seenKey = (slug: string) => `drill-seen:${slug}`;
+function readSeen(slug: string): string[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(seenKey(slug)) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function writeSeen(slug: string, items: string[]) {
+  try {
+    sessionStorage.setItem(seenKey(slug), JSON.stringify(items));
+  } catch {
+    /* storage unavailable: rounds just won't survive navigation */
+  }
+}
+
+function Drill({
+  slug,
+  api,
+  initialCorrect,
+  templates,
+  onProgress,
+}: {
+  slug: string;
+  api: AppApi;
+  initialCorrect: number;
+  /** Polite and casual templates: their fixed parts (をください…) help speech recognition hear the ending */
+  templates: string[];
+  onProgress: (correct: number) => void;
+}) {
+  const { settings } = api;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const voice = useVoiceInput(api.setPose);
+  /** Bumped to stop reading an explanation (next drill / replay) */
+  const explainRun = useRef(0);
+  const [drill, setDrill] = useState<DrillDTO | null>(null);
+  const [answer, setAnswer] = useState("");
+  // Remember which style the answer was checked in, so labels stay right if the toggle changes
+  const [result, setResult] = useState<(CheckDTO & { register: "polite" | "casual"; spoken: boolean }) | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [explaining, setExplaining] = useState(false);
+  const [correct, setCorrect] = useState(initialCorrect);
+  const [error, setError] = useState<string | null>(null);
+  /** "That's not what I said": type this one question even in speak mode */
+  const [typeThis, setTypeThis] = useState(false);
+  const speakMode = settings.speakMode && !typeThis;
+
+  const load = (exclude?: string) => {
+    const seen = readSeen(slug);
+    const qs = new URLSearchParams();
+    if (exclude) qs.set("exclude", exclude);
+    seen.forEach((i) => qs.append("seen", i));
+    return fetch(`/api/phrases/${slug}/drill?${qs}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
+      .then((d: DrillDTO) => {
+        // An item we've already seen means the server started a new round: the list restarts with it
+        const base = d.item.split("|")[0];
+        writeSeen(slug, seen.includes(base) ? [base] : [...seen, base]);
+        setDrill(d);
+        setAnswer("");
+        setResult(null);
+        setExplanation(null);
+        setTypeThis(false);
+        explainRun.current++; // stop reading an explanation from the previous drill
+        voice.setError(null);
+        // Focus only for the next drill (not on first load: that scrolls the page and opens the phone keyboard)
+        if (exclude && !api.settings.speakMode) setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
+      })
+      .catch((e) => setError(e.message));
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- first drill once per pattern
+  }, [slug]);
+
+  const check = async (text: string, spoken: boolean) => {
+    if (!drill || !text.trim() || checking) return;
+    setChecking(true);
+    try {
+      const res = await fetch(`/api/phrases/${slug}/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item: drill.item, answer: text, spoken }),
+      });
+      const r: CheckDTO = await res.json();
+      if (!res.ok) throw new Error((r as unknown as { error?: string }).error || `Error ${res.status}`);
+      setResult({ ...r, register: api.settings.register, spoken });
+      if (r.almost) {
+        api.setMood("relaxed");
+        api.gesture("tilt");
+        api.say("So close! Was that what you said? Try once more 🌸");
+        return;
+      }
+      setCorrect(r.correctCount);
+      onProgress(r.correctCount);
+      api.refreshWardrobe(); // a badge (and a new wardrobe item) may have unlocked
+      api.setMood(r.correct ? "happy" : "relaxed");
+      api.gesture(r.correct ? CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)] : "tilt");
+      api.say(r.correct ? (r.otherRegister ? "Correct! That's the other style, also fine 👍" : "せいかい！ Great job! 🎉") : "Almost! Let's look at it together 🌸");
+      // Reinforcement: Sakura says the phrase naturally
+      if (api.settings.autoSpeak) void api.speak(r.expected, { mood: r.correct ? "happy" : "relaxed" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const sayIt = async () => {
+    if (!drill) return;
+    api.stopSpeaking();
+    setResult(null);
+    setExplanation(null);
+    // Hint speech recognition with the given verb/noun and the formula's fixed parts (both are on screen already),
+    // never the full answer. Without the ending, learner speech came back as お箸をプラス instead of お箸をください.
+    const given = drill.pieces.map((pc) => pc.rendered.ruby.map((r) => r.text).join(""));
+    const fixed = templates.flatMap((t) => t.split(/\{\w+\}/)).map((x) => x.trim()).filter(Boolean);
+    const prompt = [...new Set([...given, ...fixed])].join(" ");
+    const r = await voice.record({ prompt });
+    if (!r) return;
+    setAnswer(transcriptFor(r, api.settings)); // shown in the learner's script; checked as recognised
+    await check(r.text, true);
+  };
+
+  const typeInstead = () => {
+    setTypeThis(true);
+    setResult(null);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  /** Read Sakura's explanation aloud: English parts with the English voice, Japanese parts with Kyoko */
+  const speakExplanation = async (text: string) => {
+    const run = ++explainRun.current;
+    const lines = splitLang(text);
+    // Prefetch only one line ahead: fetching every line at once makes the first one wait longer
+    if (lines[0]) api.prefetchSpeech(lines[0].text, lines[0].lang);
+    for (const [i, line] of lines.entries()) {
+      if (run !== explainRun.current) return;
+      const next = lines[i + 1];
+      if (next) api.prefetchSpeech(next.text, next.lang);
+      await api.speak(line.text, { lang: line.lang, mood: "relaxed", id: "explain" });
+    }
+  };
+
+  const explain = async () => {
+    if (!drill) return;
+    setExplaining(true);
+    api.setMood("thinking"); // hand to the chin while the AI works
+    try {
+      const res = await fetch(`/api/phrases/${slug}/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item: drill.item, answer }),
+      });
+      const d = await res.json();
+      setExplanation(d.explanation || d.error);
+      api.setMood("relaxed");
+      api.gesture("nod");
+      if (d.explanation) {
+        api.say(d.explanation.length > 110 ? d.explanation.slice(0, 108) + "…" : d.explanation);
+        if (api.settings.autoSpeak) void speakExplanation(d.explanation);
+      }
+    } finally {
+      setExplaining(false);
+    }
+  };
+
+  const final = result && !result.almost ? result : null;
+
+  return (
+    <section className="space-y-3 rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5">
+      <div className="flex items-center">
+        <h2 className="font-bold">{settings.speakMode ? "🎤 Your turn" : "✍️ Your turn"}</h2>
+        <span className="ml-auto flex items-center gap-2 text-xs text-[var(--muted)]">
+          {correct >= LEARNED_AT ? "⭐ Learned!" : `${correct}/${LEARNED_AT} correct`}
+          <Progress correct={correct} />
+        </span>
+      </div>
+      {error && <p className="text-sm text-red-500">{error}</p>}
+      {drill && (
+        <>
+          <p className="text-lg">
+            Say: <b>“{drill.cue}”</b>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {drill.pieces.map((pc) => (
+              <span key={pc.form} className="rounded-2xl border-[1.5px] border-[var(--pink)] bg-[var(--accent-soft)]/60 px-3 py-1.5">
+                <JpText {...pc.rendered} settings={settings} size="sm" />
+                <span className="text-xs text-[var(--muted)]">{pc.label}</span>
+              </span>
+            ))}
+          </div>
+
+          {speakMode ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {final ? (
+                <button onClick={() => void load(drill.item)} className="btn-primary">
+                  Next →
+                </button>
+              ) : (
+                <MicButton size="lg" state={checking ? "transcribing" : voice.state} level={voice.level} onStart={() => void sayIt()} onStop={voice.stop} label={`Say it (${settings.register})`} />
+              )}
+              {!final && (
+                <button onClick={typeInstead} className="text-xs font-semibold text-[var(--muted)] underline underline-offset-2 hover:text-[var(--fg)]">
+                  ⌨️ Type this one
+                </button>
+              )}
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (final) void load(drill.item);
+                else void check(answer, false);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                ref={inputRef}
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                readOnly={!!final}
+                placeholder={`Type the ${settings.register} phrase — kana, kanji or romaji`}
+                className="jp min-w-0 flex-1 rounded-full border-[1.5px] border-[var(--outline)] bg-white px-5 py-2.5 outline-none focus:ring-4 focus:ring-[var(--sky)]/60"
+              />
+              {final ? (
+                <button type="submit" className="btn-primary">
+                  Next →
+                </button>
+              ) : (
+                <button type="submit" disabled={!answer.trim() || checking} className="btn-primary">
+                  {checking ? "…" : "Check"}
+                </button>
+              )}
+            </form>
+          )}
+          {voice.error && <p className="text-sm text-red-500">{voice.error}</p>}
+
+          {result?.almost && result.match && (
+            <div className="pop space-y-2 rounded-2xl bg-amber-50 px-4 py-3">
+              <div className="font-semibold">🤏 So close! I heard:</div>
+              <div className="jp text-lg">「{answer}」</div>
+              <div className="text-xs text-[var(--muted)]">
+                Target: <Marks match={result.match} />
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <MicButton size="sm" state={checking ? "transcribing" : voice.state} level={voice.level} onStart={() => void sayIt()} onStop={voice.stop} label="Try again" />
+                <button onClick={typeInstead} className="btn">
+                  ✏️ That&apos;s not what I said — type it
+                </button>
+              </div>
+            </div>
+          )}
+
+          {final && (
+            <div className={`pop rounded-2xl px-4 py-3 ${final.correct ? "bg-[var(--bubble-user)]" : "bg-amber-50"}`}>
+              <div className="font-semibold">{final.correct ? "⭕ せいかい！ Correct!" : "🔺 Not quite — here's the phrase:"}</div>
+              {final.spoken && <div className="jp mt-1 text-sm text-[var(--muted)]">You said: 「{answer}」</div>}
+              <div className="mt-1">
+                <JpText {...final.rendered.expected} settings={settings} />
+              </div>
+              {final.otherRegister && (
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  You used the {final.register === "polite" ? "casual" : "polite"} version — also correct! In {final.register} style it&apos;s the one above.
+                </p>
+              )}
+              {!final.otherRegister && final.other !== final.expected && (
+                <div className="mt-2 flex items-start gap-2 text-xs text-[var(--muted)]">
+                  <span className="pt-0.5">{final.register === "polite" ? "Casual" : "Polite"}:</span>
+                  <JpText {...final.rendered.other} settings={settings} size="sm" />
+                </div>
+              )}
+              {!final.correct && !explanation && (
+                <button onClick={() => void explain()} disabled={explaining} className="btn btn-pink mt-2">
+                  {explaining ? "Sakura is thinking…" : "🤔 Why?"}
+                </button>
+              )}
+              {explanation && (
+                <div className="mt-2 flex items-start gap-2">
+                  <p className="flex-1 text-sm">🌸 {explanation}</p>
+                  <SpeakButton size="sm" title="Listen to Sakura's explanation" playing={api.speakingId === "explain"} onClick={() => void speakExplanation(explanation)} />
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

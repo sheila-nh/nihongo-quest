@@ -1,0 +1,89 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+/**
+ * Speech-to-text with whisper.cpp + Kotoba-Whisper v2.0 (Japanese-optimised, Apache-2.0).
+ * Install: `brew install whisper.cpp ffmpeg` and `npm run stt-model`.
+ */
+const WHISPER_BIN = process.env.WHISPER_BIN || "whisper-cli";
+const WHISPER_MODEL = process.env.WHISPER_MODEL || path.join(process.cwd(), "stt-models/ggml-kotoba-whisper-v2.0-q5_0.bin");
+// Homebrew binaries are not always on the PATH of a GUI-launched dev server
+const ENV = { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:/usr/bin:${process.env.PATH ?? ""}` };
+
+/** Phrases Whisper invents from silence/noise (learned from YouTube subtitles) */
+const HALLUCINATIONS = [/ご視聴ありがとうございました/, /チャンネル登録/, /字幕/, /最後までご覧/, /お疲れ様でした。?$/];
+
+const extFor = (mime: string) =>
+  mime.includes("webm") ? "webm" : mime.includes("mp4") || mime.includes("m4a") ? "mp4" : mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : "wav";
+
+/**
+ * STT_PROVIDER=elevenlabs: ElevenLabs Scribe in the cloud (runs on Vercel, where whisper.cpp can't). On a Mac a
+ * failed request falls back to whisper.cpp.
+ */
+const STT_PROVIDER = process.env.STT_PROVIDER || "whisper";
+const ELEVENLABS_STT_MODEL = process.env.ELEVENLABS_STT_MODEL || "scribe_v2";
+
+/**
+ * Words the learner is expected to use (the drill's given form, a mission step's hint chips), sent as Scribe
+ * keyterms: like Kotoba-Whisper's prompt, they make accented learner speech land on the right words.
+ */
+function keyterms(hint?: string): string[] {
+  if (!hint) return [];
+  const words = hint
+    .replace(/[〜~、。！？!?「」（）()・,.]/g, " ")
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w && w.length <= 40);
+  return [...new Set(words)].slice(0, 50);
+}
+
+async function elevenLabsSTT(audio: Buffer, mime: string, hint?: string): Promise<string> {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) throw new Error("Set ELEVENLABS_API_KEY");
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `speech.${extFor(mime)}`);
+  form.append("model_id", ELEVENLABS_STT_MODEL);
+  form.append("language_code", "ja");
+  form.append("tag_audio_events", "false");
+  for (const term of keyterms(hint)) form.append("keyterms", term);
+  const res = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+    method: "POST",
+    headers: { "xi-api-key": key },
+    body: form,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`ElevenLabs STT ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = (await res.json()) as { text?: string };
+  return (data.text ?? "").trim();
+}
+
+export async function transcribeJapanese(audio: Buffer, mime: string, prompt?: string): Promise<string> {
+  if (STT_PROVIDER === "elevenlabs") {
+    try {
+      return await elevenLabsSTT(audio, mime, prompt);
+    } catch (err) {
+      if (process.platform !== "darwin") throw err;
+      console.warn("[stt] ElevenLabs failed, using whisper.cpp:", err instanceof Error ? err.message : err);
+    }
+  }
+  const dir = await mkdtemp(path.join(os.tmpdir(), "nihongo-stt-"));
+  try {
+    const input = path.join(dir, `source.${extFor(mime)}`); // never "in.wav": that is the converted output
+    const wav = path.join(dir, "in.wav");
+    await writeFile(input, audio);
+    // whisper.cpp wants 16 kHz mono PCM
+    await run("ffmpeg", ["-loglevel", "error", "-y", "-i", input, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav], { env: ENV });
+    const args = ["-m", WHISPER_MODEL, "-l", "ja", "-nt", "-np", "-f", wav];
+    if (prompt) args.push("--prompt", prompt.slice(0, 200));
+    const { stdout } = await run(WHISPER_BIN, args, { env: ENV, timeout: 60_000, maxBuffer: 1024 * 1024 });
+    const text = stdout.replace(/\s+/g, " ").trim();
+    return HALLUCINATIONS.some((h) => h.test(text)) ? "" : text;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

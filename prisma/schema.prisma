@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  LEARNER
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(LEARNER)
+  /// UI preferences: script mode, polite/casual, voice, level, scenario… (see lib/settings.ts)
+  settings  Json     @default("{}")
+  /// Profile icon id, e.g. "f-03" / "m-12" (files in public/img/avatars)
+  avatar    String?
+  /// "female" | "male" | "other" (null = not set)
+  gender    String?
+  /// Sakura's wardrobe: { claimed: itemId[], equipped: { background, hair, outfit, hat } } (see lib/wardrobe.ts)
+  wardrobe  Json     @default("{}")
+  /// Deactivated by an admin: can't sign in, and existing sessions stop working
+  disabled  Boolean  @default(false)
+  /// Research group / cohort label set by an admin (e.g. "Pilot Dec 2026", "control"); null = none
+  cohort    String?
+  createdAt DateTime @default(now())
+
+  progress      PatternProgress[]
+  words         SavedWord[]
+  conversations Conversation[]
+  activity      ActivityDay[]
+  missionTurns  MissionTurn[]
+}
+
+/// One row per user per local day with any practice, for streaks and the activity calendar
+model ActivityDay {
+  id       String @id @default(cuid())
+  userId   String
+  /// Local date "YYYY-MM-DD"
+  day      String
+  drills   Int    @default(0)
+  messages Int    @default(0)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+}
+
+// ---------- Yasashii Phrase content (seeded from data/patterns.ts) ----------
+
+model Pattern {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  order          Int
+  /// 0 = starter (noun), 1 = ます-stem, 2 = て, 3 = ない, 4 = た, 5 = dictionary, 6 = can-form, 7 = volitional, 8 = ば
+  level          Int
+  /// Verb form used: noun | masu | te | nai | ta | dict | pot | vol | ba
+  form           String
+  title          String
+  /// Short friendly name for the pattern picker (e.g. "Asking for things")
+  alias          String   @default("")
+  meaning        String
+  /// Drill cue in English; "~" is replaced by the verb/noun meaning
+  cue            String
+  note           String
+  politeTemplate String
+  casualTemplate String
+  /// Verb dictionary forms (or noun keys for level 0) used in drills
+  drillItems     String[]
+  /// false = hidden from learners by an admin (their progress is kept)
+  published      Boolean  @default(true)
+  /// Last change made in the admin area (null = only ever seeded from data/patterns.ts)
+  editedAt       DateTime?
+
+  examples      PatternExample[]
+  progress      PatternProgress[]
+  conversations Conversation[]
+}
+
+model PatternExample {
+  id        String  @id @default(cuid())
+  patternId String
+  order     Int
+  polite    String
+  casual    String
+  english   String
+  /// Pre-computed with kuroshiro at seed time: { polite: {ruby, romaji}, casual: {ruby, romaji} }
+  rendered  Json
+  pattern   Pattern @relation(fields: [patternId], references: [id], onDelete: Cascade)
+}
+
+model PatternProgress {
+  id            String    @id @default(cuid())
+  userId        String
+  patternId     String
+  attempts      Int       @default(0)
+  correct       Int       @default(0)
+  lastPracticed DateTime?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern       Pattern   @relation(fields: [patternId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, patternId])
+}
+
+// ---------- Learner data ----------
+
+model SavedWord {
+  id        String   @id @default(cuid())
+  userId    String
+  word      String
+  reading   String
+  meaning   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, word])
+}
+
+enum ConversationMode {
+  SCENARIO
+  PATTERN
+}
+
+model Conversation {
+  id        String           @id @default(cuid())
+  userId    String
+  mode      ConversationMode @default(SCENARIO)
+  scenario  String
+  level     String
+  patternId String?
+  /// Guided mission (data/missions.ts or data/patternMissions); null = open-ended conversation
+  missionId    String?
+  /// Index of the step the learner is on
+  missionStep  Int       @default(0)
+  /// { filled: slot[], tries: number } — slots already answered and misses on the current step
+  missionState Json?
+  /// Set when every step is done (= one star)
+  completedAt  DateTime?
+  /// The learner pressed Restart: the attempt this one replaces (kept, unfinished) — for restart analytics
+  restartedFrom String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern   Pattern?         @relation(fields: [patternId], references: [id], onDelete: SetNull)
+  messages  Message[]
+  turns     MissionTurn[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, missionId])
+}
+
+/// Research log: one row per learner answer in a guided mission
+model MissionTurn {
+  id             String       @id @default(cuid())
+  conversationId String
+  userId         String
+  missionId      String
+  stepIndex      Int
+  slot           String
+  text           String
+  /// The answer met the step's goal
+  accepted       Boolean
+  /// Sakura gave the model answer after repeated misses and moved on
+  assisted       Boolean      @default(false)
+  /// Later steps this answer also covered (those steps are skipped)
+  alsoFilled     String[]
+  /// Highest hint shown before answering: 1 = goal, 2 = word chips, 3 = example sentence
+  hintLevel      Int
+  /// Time from the question being ready (Sakura done speaking) to sending, in ms
+  responseMs     Int?
+  /// 1 = first try at this step, 2 = second…
+  attempt        Int
+  /// The learner's level setting and (pattern practice) register at the time
+  level          String
+  register       String?
+  /// Correction Sakura gave, if any
+  corrected      String?
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([missionId])
+}
+
+enum MessageRole {
+  USER
+  TUTOR
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           MessageRole
+  text           String
+  /// Full TutorReply (japanese, english, tip, correction, vocab, ruby, romaji) for tutor turns
+  reply          Json?
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
