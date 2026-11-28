@@ -13,6 +13,23 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
 
+  /** Demo account for judges and visitors (all badges and wardrobe items unlocked) */
+  const DEMO = { email: "demo@nihongo.quest", password: "sakura1234" };
+  const tryDemo = async () => {
+    setEmail(DEMO.email);
+    setPassword(DEMO.password);
+    setBusy(true);
+    setError(null);
+    const result = await signIn("credentials", { ...DEMO, redirect: false });
+    if (!result || result.error) {
+      setError("The demo account isn't available right now.");
+      setBusy(false);
+      return;
+    }
+    router.replace("/");
+    router.refresh();
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -73,6 +90,17 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         <button type="submit" disabled={busy} className="btn-primary w-full">
           {busy ? "…" : mode === "login" ? "Sign in" : "Create account"}
         </button>
+        {mode === "login" && (
+          <div className="rounded-2xl border-[1.5px] border-dashed border-[var(--pink)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
+            <p className="font-bold">🌸 Just looking? Try the demo account</p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Email <b className="select-all text-[var(--fg)]">{DEMO.email}</b> · Password <b className="select-all text-[var(--fg)]">{DEMO.password}</b>
+            </p>
+            <button type="button" onClick={() => void tryDemo()} disabled={busy} className="btn btn-pink mt-2 w-full justify-center">
+              ▶ Try the demo account
+            </button>
+          </div>
+        )}
         <p className="text-center text-sm text-[var(--muted)]">
           {mode === "login" ? (
             <>
