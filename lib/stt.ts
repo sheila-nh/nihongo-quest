@@ -62,13 +62,51 @@ async function elevenLabsSTT(audio: Buffer, mime: string, hint?: string): Promis
   return (data.text ?? "").trim();
 }
 
+/**
+ * STT_PROVIDER=groq: Whisper large-v3(-turbo) hosted by Groq (OpenAI-compatible, free tier with daily limits,
+ * $0.04–0.111 per audio hour after that). The hint goes in as Whisper's prompt, like the local whisper.cpp path.
+ */
+const GROQ_STT_MODEL = process.env.GROQ_STT_MODEL || "whisper-large-v3";
+
+async function groqSTT(audio: Buffer, mime: string, hint?: string, model = GROQ_STT_MODEL): Promise<string> {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) throw new Error("Set GROQ_API_KEY");
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `speech.${extFor(mime)}`);
+  form.append("model", model);
+  form.append("language", "ja");
+  form.append("temperature", "0");
+  form.append("response_format", "json");
+  // Whisper copies its prompt verbatim when unsure, so send only the clean words (no 〜 placeholders) as a list
+  const words = keyterms(hint);
+  if (words.length) form.append("prompt", words.join("、").slice(0, 200));
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.status === 429 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+      continue;
+    }
+    if (!res.ok) throw new Error(`Groq STT ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const text = (((await res.json()) as { text?: string }).text ?? "").replace(/\s+/g, " ").trim();
+    return HALLUCINATIONS.some((h) => h.test(text)) ? "" : text;
+  }
+}
+
+/** For benchmarks: run one specific cloud engine regardless of STT_PROVIDER */
+export const cloudSTT = { groq: groqSTT, elevenlabs: elevenLabsSTT };
+
 export async function transcribeJapanese(audio: Buffer, mime: string, prompt?: string): Promise<string> {
-  if (STT_PROVIDER === "elevenlabs") {
+  if (STT_PROVIDER === "elevenlabs" || STT_PROVIDER === "groq") {
     try {
-      return await elevenLabsSTT(audio, mime, prompt);
+      return STT_PROVIDER === "groq" ? await groqSTT(audio, mime, prompt) : await elevenLabsSTT(audio, mime, prompt);
     } catch (err) {
       if (process.platform !== "darwin") throw err;
-      console.warn("[stt] ElevenLabs failed, using whisper.cpp:", err instanceof Error ? err.message : err);
+      console.warn(`[stt] ${STT_PROVIDER} failed, using whisper.cpp:`, err instanceof Error ? err.message : err);
     }
   }
   const dir = await mkdtemp(path.join(os.tmpdir(), "nihongo-stt-"));

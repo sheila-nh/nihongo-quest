@@ -30,3 +30,36 @@ export function perxonaConfig(): PerxonaConfig | null {
     avatars: { ...(UPLOADED as Record<string, string>), default: process.env.PERXONA_AVATAR_ID || (UPLOADED as Record<string, string>).Sakura_01_01 },
   };
 }
+
+/**
+ * Why the Perxona presenter must not load right now, or null when it may. Perxona doesn't stop at the free credits:
+ * usage past the quota is billed pay-as-you-go. So before handing the browser the config we read the organisation's
+ * credit meter (Secret key, server only), cached for 5 minutes, and fail closed:
+ *   • "paused": PERXONA_PAUSED=true (manual switch)
+ *   • "credits": quota used up, or the meter can't be read (no Secret key, network error)
+ * Perxona refreshes its meter about every 10 minutes, so a few credits past the quota are still possible.
+ */
+export type PerxonaPause = "paused" | "credits";
+let creditCache: { at: number; value: PerxonaPause | null } | null = null;
+const CREDIT_TTL_MS = 5 * 60_000;
+
+export async function perxonaPause(): Promise<PerxonaPause | null> {
+  if (process.env.PERXONA_PAUSED === "true") return "paused";
+  if (creditCache && Date.now() - creditCache.at < CREDIT_TTL_MS) return creditCache.value;
+  let value: PerxonaPause | null = "credits";
+  const secret = process.env.PERXONA_CONNECT_SECRET_KEY;
+  if (secret) {
+    try {
+      const base = process.env.PERXONA_API_BASE || "https://console.perxona.ai/asia/api/v1/connect";
+      const res = await fetch(`${base}/credit`, { headers: { "X-Connect-Key": secret }, signal: AbortSignal.timeout(5000), cache: "no-store" });
+      if (res.ok) {
+        const c = (await res.json()) as { remaining_credit_points?: number; is_quota_exceeded?: boolean };
+        value = c.is_quota_exceeded || (c.remaining_credit_points ?? 0) <= 0 ? "credits" : null;
+      } else console.warn("[perxona] credit check", res.status);
+    } catch (err) {
+      console.warn("[perxona] credit check failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  creditCache = { at: Date.now(), value };
+  return value;
+}

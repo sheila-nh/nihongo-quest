@@ -40,6 +40,7 @@ export default function AppShell() {
   const [claimable, setClaimable] = useState(0);
   const [avatarEngine, setAvatarEngine] = useState<"local" | "perxona">("local");
   const [perxona, setPerxona] = useState<PerxonaConfig | null>(null);
+  const [perxonaPaused, setPerxonaPaused] = useState<"paused" | "credits" | null>(null);
   const perxonaRef = useRef<PerxonaHandle | null>(null);
   const [bgMissing, setBgMissing] = useState(false);
   const [words, setWords] = useState<Vocab[]>([]);
@@ -74,6 +75,7 @@ export default function AppShell() {
           if (d.equipped) setEquipped(d.equipped);
           if (d.avatarEngine) setAvatarEngine(d.avatarEngine);
           if (d.perxona) setPerxona(d.perxona);
+          if (d.perxonaPaused) setPerxonaPaused(d.perxonaPaused);
         }
       })
       .catch(() => {})
@@ -395,6 +397,19 @@ export default function AppShell() {
               }}
               onPoke={onPoke}
             />
+          ) : avatarEngine === "perxona" && perxonaPaused ? (
+            // Perxona is off (credits used up or paused): no avatar, no Perxona calls; voice and chat still work
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="max-w-[17rem] rounded-2xl border-[1.5px] border-[var(--outline)]/40 bg-white/90 px-4 py-3 text-center shadow-md">
+                <div className="text-2xl">🌙</div>
+                <p className="mt-1 text-sm font-bold">
+                  {perxonaPaused === "credits" ? "Perxona credits have run out" : "Sakura's 3D avatar is paused"}
+                </p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Sakura&apos;s avatar is resting{perxonaPaused === "credits" ? " until the credits renew" : ""}. You can still talk and practise with her as usual.
+                </p>
+              </div>
+            </div>
           ) : (
             <Avatar ref={avatarRef} className="absolute inset-0" look={look} modelUrl={equippedKnown ? modelUrl : undefined} onPoke={onPoke} />
           )}
@@ -403,7 +418,7 @@ export default function AppShell() {
               {bgItem?.icon} {bgItem?.name} · image coming soon
             </div>
           )}
-          {avatarEngine === "perxona" && !perxona && equippedKnown && (
+          {avatarEngine === "perxona" && !perxona && !perxonaPaused && equippedKnown && (
             <div className="pointer-events-none absolute right-3 top-10 rounded-full bg-amber-100/90 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
               Perxona isn&apos;t configured (PERXONA_CONNECT_PUBLISHABLE_KEY) · showing the local avatar
             </div>
