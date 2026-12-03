@@ -26,9 +26,14 @@ import {
 const titleText = (p: PatternSummary, s: { scriptMode: string }) =>
   s.scriptMode === "romaji" ? p.titleRendered.romaji : s.scriptMode === "kana" ? p.title : `${p.title} (${p.titleRendered.romaji})`;
 
-export default function PhrasesView({ api }: { api: AppApi }) {
+export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppApi; initialSlug?: string | null; onOpened?: () => void }) {
   const [list, setList] = useState<PatternSummary[] | null>(null);
-  const [slug, setSlug] = useState<string | null>(null);
+  // Opened from the home road map: start on that pattern's page
+  const [slug, setSlug] = useState<string | null>(initialSlug ?? null);
+  useEffect(() => {
+    if (initialSlug) onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

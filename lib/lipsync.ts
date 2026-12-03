@@ -42,3 +42,34 @@ export async function mouthCues(audio: Buffer, mimeType: string): Promise<MouthC
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+/**
+ * LIPSYNC in .env chooses where mouth shapes come from:
+ *   auto (default): the voice engine's mora/character timing when it has it (VOICEVOX, ElevenLabs), else Rhubarb if
+ *                   installed, else none (the avatar then moves the mouth with the volume)
+ *   mora:    engine timing, or an estimate from the text (no Rhubarb needed: works on Vercel)
+ *   rhubarb: always Rhubarb (needs the binary)
+ *   off:     no cues, volume only
+ */
+export type LipsyncMode = "auto" | "mora" | "rhubarb" | "off";
+export const LIPSYNC: LipsyncMode = (["auto", "mora", "rhubarb", "off"] as const).find((m) => m === process.env.LIPSYNC) ?? "auto";
+
+/** Cues for a synthesized line, following LIPSYNC. `engineCues` = timing the TTS engine gave (null if none). */
+export async function speechCues(audio: Buffer, mimeType: string, text: string, engineCues: MouthCue[] | null | undefined): Promise<MouthCue[] | null> {
+  if (LIPSYNC === "off") return null;
+  if (LIPSYNC === "rhubarb") return mouthCues(audio, mimeType);
+  if (engineCues?.length) return engineCues;
+  if (LIPSYNC === "auto") return mouthCues(audio, mimeType);
+  // mora without engine timing: spread the kana / letters over the audio
+  const { estimateCues, wavSeconds } = await import("./moraLipsync");
+  const seconds = wavSeconds(audio);
+  if (!seconds) return null;
+  let spoken = text;
+  if (/[一-龯]/.test(text)) {
+    try {
+      const { toHiragana } = await import("./japanese");
+      spoken = await toHiragana(text);
+    } catch {}
+  }
+  return estimateCues(spoken, seconds);
+}

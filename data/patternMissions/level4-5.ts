@@ -303,7 +303,7 @@ export const PATTERN_MISSIONS_4_5: PatternMissions[] = [
         sakuraRole: "Japanese teacher",
         steps: [
           s("after", ["卒業したら、どうしますか？", "What will you do after you graduate?"], "Say what you intend to do, using 〜つもりです.", ["日本で働く", "つもりです", "国に帰る"], ["日本で働くつもりです。", "I intend to work in Japan."]),
-          s("where", ["どこで働きたいですか？", "Where do you want to work?"], "Say where you intend to live or work, using 〜つもりです.", ["東京", "大阪", "住むつもりです"], ["東京に住むつもりです。", "I intend to live in Tokyo."]),
+          s("where", ["いいですね。どこに住みたいですか？", "Nice. Where would you like to live?"], "Say where you intend to live or work, using 〜つもりです.", ["東京", "大阪", "住むつもりです"], ["東京に住むつもりです。", "I intend to live in Tokyo."]),
           s("jlpt", ["日本語の試験は受けますか？", "Will you take a Japanese exam?"], "Say your exam plan, using 〜つもりです.", ["N3", "受けるつもりです", "十二月"], ["十二月にN3を受けるつもりです。", "I intend to take N3 in December."]),
         ],
         closing: { ja: "応援していますよ！", en: "I'm rooting for you!" },
@@ -314,7 +314,7 @@ export const PATTERN_MISSIONS_4_5: PatternMissions[] = [
         scene: "A coworker asks about your plans for the New Year holidays.",
         sakuraRole: "Coworker",
         steps: [
-          s("plan", ["お正月はどうしますか？", "What are you doing over New Year?"], "Say your plan, using 〜つもりです.", ["国に帰る", "つもりです", "日本にいる"], ["国に帰るつもりです。", "I intend to go back to my country."]),
+          s("plan", ["お正月はどうしますか？", "What are you doing over New Year?"], "Say you intend to go back to your country, using 〜つもりです.", ["国に帰る", "つもりです", "家族に会う"], ["国に帰るつもりです。", "I intend to go back to my country."]),
           s("how", ["いつ出発しますか？", "When do you leave?"], "Say when you intend to leave, using 〜つもりです.", ["二十八日", "出発するつもりです"], ["二十八日に出発するつもりです。", "I intend to leave on the 28th."]),
           s("gift", ["お土産は何か買いますか？", "Will you buy any souvenirs?"], "Say what you intend to buy, using 〜つもりです.", ["お菓子", "買うつもりです", "抹茶"], ["抹茶のお菓子を買うつもりです。", "I intend to buy matcha sweets."]),
         ],
@@ -429,7 +429,7 @@ export const PATTERN_MISSIONS_4_5: PatternMissions[] = [
           s("weekend", ["週末はどこかに行きますか？", "Do you go anywhere on weekends?"], "Say what you like doing on weekends, using 〜のが好きです.", ["公園を歩く", "カフェに行く", "のが好きです"], ["公園を歩くのが好きです。", "I like walking in the park."]),
           s("music", ["音楽は聞きますか？", "Do you listen to music?"], "Say what you like doing with music, using 〜のが好きです.", ["歌う", "聞く", "のが好きです", "カラオケ"], ["はい、カラオケで歌うのが好きです。", "Yes, I like singing at karaoke."]),
         ],
-        closing: { ja: "じゃあ、今度一緒にカラオケに行きましょう！", en: "Then let's go to karaoke together sometime!" },
+        closing: { ja: "いいですね！今度、好きな曲を教えてください！", en: "Nice! Tell me your favourite songs sometime!" },
       },
       {
         id: "no-ga-suki-study",
@@ -453,7 +453,7 @@ export const PATTERN_MISSIONS_4_5: PatternMissions[] = [
           s("eatout", ["外食はどうですか？", "How about eating out?"], "Say what kind of eating out you like, using 〜のが好きです.", ["新しい店を探す", "のが好きです", "ラーメン屋"], ["新しいラーメン屋を探すのが好きです。", "I like finding new ramen shops."]),
           s("sweets", ["甘いものは好きですか？", "Do you like sweets?"], "Say what you like doing with sweets, using 〜のが好きです.", ["ケーキを食べる", "コンビニスイーツ", "のが好きです"], ["コンビニのスイーツを食べるのが好きです。", "I like eating konbini desserts."]),
         ],
-        closing: { ja: "わかる！新作、今度教えてくださいね。", en: "Same! Tell me about the new ones next time." },
+        closing: { ja: "わかる！今度、おすすめを教えてくださいね。", en: "Same! Tell me your favourites next time." },
       },
     ],
   },
@@ -507,7 +507,7 @@ export const PATTERN_MISSIONS_4_5: PatternMissions[] = [
         scene: "Tell a friend about a decision your company made for you.",
         sakuraRole: "Friend",
         steps: [
-          s("news", ["何かニュースがあるんですか？", "Do you have some news?"], "Share the company decision, using 〜ことになりました.", ["大阪に行く", "ことになりました", "会社で"], ["実は、仕事で大阪に行くことになりました。", "Actually, I'm being sent to Osaka for work."]),
+          s("news", ["何かニュースがあるんですか？", "Do you have some news?"], "Say you're being transferred to another city for work, using 〜ことになりました.", ["大阪に行く", "ことになりました", "会社で"], ["実は、仕事で大阪に行くことになりました。", "Actually, I'm being sent to Osaka for work."]),
           s("when", ["えっ、いつですか？", "What, when?"], "Say when, using 〜ことになりました.", ["四月から", "働く", "ことになりました"], ["四月から大阪で働くことになりました。", "It's been decided I'll work in Osaka from April."]),
           s("house", ["家はどうするんですか？", "What about your apartment?"], "Say what's been arranged, using 〜ことになりました.", ["会社のアパートに住む", "ことになりました"], ["会社のアパートに住むことになりました。", "It's been arranged that I'll live in a company apartment."]),
         ],

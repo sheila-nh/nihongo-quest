@@ -210,19 +210,57 @@ export const GESTURES: Record<Gesture, GestureDef> = {
   },
 };
 
-export const POSES: Record<Exclude<Pose, "idle"> | "thinking", (t: number) => Motion> = {
-  /** Lesson walkthrough: points at the content panel (viewer's right) and glances at it */
-  explaining: (t) => ({
-    bones: {
-      spine: [0, 0.1, 0],
-      leftUpperArm: [0, -0.78, -0.42 + Math.sin(t * 1.3) * 0.03],
-      leftLowerArm: [0, -0.18, 0],
-      leftHand: [0, 0, 0.12],
-      ...curl("left", 1.2),
-      neck: [0.02, 0.2, 0.02],
-    },
-    look: [0.7, -0.1],
-  }),
+/** Pointing at the content panel (viewer's right) and glancing at it */
+const pointAtPanel = (t: number): Motion => ({
+  bones: {
+    spine: [0, 0.1, 0],
+    leftUpperArm: [0, -0.78, -0.42 + Math.sin(t * 1.3) * 0.03],
+    leftLowerArm: [0, -0.18, 0],
+    leftHand: [0, 0, 0.12],
+    ...curl("left", 1.2),
+    neck: [0.02, 0.2, 0.02],
+  },
+  look: [0.7, -0.1],
+});
+
+/** Facing the learner, both hands open in front and moving with the speech, small nods */
+const talkWithHands = (t: number): Motion => ({
+  bones: {
+    leftUpperArm: [0, -0.28 + Math.sin(t * 1.7 + 1) * 0.06, -1.1 + Math.sin(t * 1.7 + 1) * 0.05],
+    rightUpperArm: [0, 0.28 + Math.sin(t * 2.2) * 0.07, 1.1 - Math.sin(t * 2.2) * 0.05],
+    leftLowerArm: [0, -1.5 + Math.sin(t * 1.7 + 1) * 0.12, 0],
+    rightLowerArm: [0, 1.5 + Math.sin(t * 2.2) * 0.14, 0],
+    leftHand: [0, 0, -0.1],
+    rightHand: [0, 0, 0.1],
+    neck: [0.03 + Math.max(0, Math.sin(t * 2.6)) * 0.035, 0, 0.03 * Math.sin(t * 0.7)],
+  },
+  look: [0, 0],
+});
+
+/**
+ * How much Sakura points (1) vs talks with her hands (0), by seconds since the explaining pose started:
+ * points for the first ~3.5 s of each lesson section, then faces the learner, and points again for ~3 s every 11 s.
+ */
+function pointWeight(since: number) {
+  const fadeOut = 1 - smooth((since - 3.5) / 0.8);
+  if (since < 4.3) return fadeOut;
+  const c = (since - 4.3) % 11;
+  return smooth((c - 7.2) / 0.6) * (1 - smooth((c - 10.2) / 0.6));
+}
+
+/**
+ * Lesson walkthrough: alternates pointing at the content panel with explaining gestures towards the learner.
+ * Returned as weighted parts, each blended over the idle body on its own (bones a part doesn't use stay idle).
+ */
+export function explainingParts(t: number, since: number): [Motion, number][] {
+  const w = pointWeight(since);
+  return [
+    [pointAtPanel(t), w],
+    [talkWithHands(t), 1 - w],
+  ];
+}
+
+export const POSES: Record<Exclude<Pose, "idle" | "explaining"> | "thinking", (t: number) => Motion> = {
   /** The learner is speaking: lean in, tilt the head, little "うん" nods */
   listening: (t) => ({
     bones: {

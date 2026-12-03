@@ -17,7 +17,8 @@ async function wardrobeFor(userId: string): Promise<{ dto: WardrobeDTO; state: W
     badgeTitle: badges.get(item.badgeId)?.title ?? item.badgeId,
     state: state.claimed.includes(item.id) ? ("owned" as const) : unlocked.has(item.badgeId) ? ("claimable" as const) : ("locked" as const),
   }));
-  return { dto: { items, equipped: state.equipped, claimable: items.filter((i) => i.state === "claimable").length }, state, unlocked };
+  const badgeStates = profile.badges.map(({ id, title, jp, desc, icon, unlocked: u }) => ({ id, title, jp, desc, icon, unlocked: u }));
+  return { dto: { items, equipped: state.equipped, claimable: items.filter((i) => i.state === "claimable").length, badges: badgeStates }, state, unlocked };
 }
 
 export async function GET() {

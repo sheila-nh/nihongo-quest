@@ -149,6 +149,7 @@ Judge the learner's LATEST answer and reply as JSON:
 ${patternRule}
 - Romaji, hiragana, katakana and kanji are ALL fine: a romaji answer (e.g. "sumimasen", "fukuro wa irimasen") is Japanese, so judge the Japanese it spells.
 - If they answered only in English, off-topic, or it's not understandable: "met" = false.
+- The answer must also make sense in this situation: asking for something this place would not have (e.g. cake at a ramen shop, sushi at a convenience-store till) or answering a different question than the one asked is "met" = false, even if the Japanese is correct. Then stay in character: say kindly that it isn't available or ask again, and mention one or two things they could say instead (e.g. 「すみません、ケーキはないんです。ラーメンや餃子はいかがですか？」). Do not put a correction for this: their Japanese was fine.
 - "alsoAnswered": slots from this list of LATER steps that the answer ALREADY covers (e.g. they said they don't need a bag before being asked). Use only these slot names; usually [].
 ${later}
 - "reaction": what you say in character, in natural Japanese only (no romaji, no English), 1 short sentence, ${p.register === "casual" ? "friendly casual form (staff in shops stay polite)" : "polite です/ます form"}.

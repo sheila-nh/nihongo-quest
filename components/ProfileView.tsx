@@ -1,5 +1,6 @@
 "use client";
 
+import { BADGE_ART } from "./BadgePopup";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Seg } from "./AppShell";
@@ -292,7 +293,17 @@ function BadgeCard({ b, reward }: { b: Badge; reward?: (typeof WARDROBE)[number]
       }`}
       title={b.desc}
     >
-      <span className={`text-3xl ${b.unlocked ? "" : "opacity-40 grayscale"}`}>{b.icon}</span>
+      {/* Badge artwork (public/img/badges, cropped from img/Bagde); grey until unlocked. Emoji for badges without art */}
+      {BADGE_ART.has(b.id) ? (
+        // eslint-disable-next-line @next/next/no-img-element -- small static artwork
+        <img
+          src={`/img/badges/${b.id}.webp`}
+          alt=""
+          className={`h-24 w-24 drop-shadow-[0_3px_4px_rgb(91_67_57/0.25)] sm:h-28 sm:w-28 ${b.unlocked ? "" : "opacity-45 grayscale"}`}
+        />
+      ) : (
+        <span className={`text-3xl ${b.unlocked ? "" : "opacity-40 grayscale"}`}>{b.icon}</span>
+      )}
       <span className="text-sm font-bold leading-tight">{b.title}</span>
       <span className="jp text-[11px] text-[var(--accent)]">{b.jp}</span>
       <span className="text-[11px] leading-snug text-[var(--muted)]">{b.desc}</span>

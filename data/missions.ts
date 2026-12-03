@@ -59,7 +59,7 @@ export const MISSION_TOPICS: MissionTopic[] = [
         sakuraRole: "Konbini clerk",
         steps: [
           s("items", ["いらっしゃいませ。何をお探しですか？", "Welcome. What are you looking for?"], "Say what you want to buy (a bento and a drink).", ["お弁当", "おにぎり", "お茶", "水", "〜と〜をください"], ["お弁当とお茶をください。", "A bento and a green tea, please."]),
-          s("heat", ["お弁当、温めますか？", "Shall I heat up the bento?"], "Say whether you want it heated.", ["はい、お願いします", "温めてください", "いいえ、大丈夫です"], ["はい、温めてください。", "Yes, please heat it up."]),
+          s("heat", ["こちら、温めますか？", "Shall I heat this up?"], "Say whether you want it heated.", ["はい、お願いします", "温めてください", "いいえ、大丈夫です"], ["はい、温めてください。", "Yes, please heat it up."]),
           s("chopsticks", ["お箸はおつけしますか？", "Would you like chopsticks?"], "Say whether you need chopsticks (and how many pairs).", ["一膳", "二膳", "お願いします", "いりません"], ["一膳お願いします。", "One pair, please."]),
           BAG,
           PAY,
@@ -179,7 +179,7 @@ export const MISSION_TOPICS: MissionTopic[] = [
         steps: [
           s("takeout", ["いらっしゃいませ。店内でお召し上がりですか？", "Welcome. Will you be eating in?"], "Say you want it to take away.", ["持ち帰りで", "テイクアウト", "お願いします"], ["持ち帰りでお願いします。", "To take away, please."]),
           s("order", ["かしこまりました。ご注文は？", "Certainly. What would you like?"], "Order something to take home.", ["餃子", "チャーハン", "〜をください"], ["餃子とチャーハンをください。", "Gyoza and fried rice, please."]),
-          s("quantity", ["餃子はおいくつですか？", "How many portions of gyoza?"], "Say how many.", ["ひとつ", "ふたつ", "〜人前"], ["二人前お願いします。", "Two portions, please."]),
+          s("quantity", ["おいくつですか？", "How many would you like?"], "Say how many.", ["ひとつ", "ふたつ", "〜人前"], ["二人前お願いします。", "Two portions, please."]),
           s("chopsticks", ["お箸は何膳おつけしますか？", "How many pairs of chopsticks?"], "Say how many pairs of chopsticks you need.", ["一膳", "二膳", "いりません"], ["二膳お願いします。", "Two pairs, please."]),
           s("wait", ["十分ほどかかりますが、大丈夫ですか？", "It'll take about ten minutes. Is that OK?"], "Say that's fine, or ask how long exactly.", ["大丈夫です", "待ちます", "どのくらいですか"], ["大丈夫です。待ちます。", "That's fine. I'll wait."]),
         ],
@@ -216,7 +216,7 @@ export const MISSION_TOPICS: MissionTopic[] = [
           s("check", ["駅ですね。まっすぐ行って、二つ目の信号を右です。", "The station? Go straight and turn right at the second traffic light."], "Repeat the directions to check, or ask her to say it again.", ["まっすぐ", "二つ目の信号", "右", "もう一度お願いします"], ["まっすぐ行って、二つ目の信号を右ですね。", "Go straight and right at the second light, right?"]),
           s("time", ["はい、そうです。", "Yes, that's right."], "Ask how long it takes on foot.", ["歩いて", "何分", "どのくらいかかりますか"], ["歩いて何分くらいですか？", "About how many minutes on foot?"]),
           s("line", ["十分くらいです。どこまで行きますか？", "About ten minutes. Where are you going?"], "Say where you're going by train.", ["新宿", "東京駅", "〜に行きます", "〜までです"], ["新宿に行きます。", "I'm going to Shinjuku."]),
-          THANKS(["新宿なら、三番線ですよ。", "For Shinjuku, it's platform 3."]),
+          THANKS(["それなら、三番線ですよ。", "Then it's platform 3."]),
         ],
         closing: { ja: "いいえ、気をつけて。", en: "Not at all. Take care." },
       },
@@ -367,7 +367,7 @@ export const MISSION_TOPICS: MissionTopic[] = [
         sakuraRole: "Friend",
         steps: [
           s("plans", ["週末は何をしますか？", "What are you doing this weekend?"], "Say your plans, or that you have none.", ["特に予定はありません", "〜する予定です", "家にいます"], ["特に予定はありません。", "I don't have any plans."]),
-          s("accept", ["じゃあ、一緒に映画を見に行きませんか？", "Then, would you like to go see a movie together?"], "Accept the invitation.", ["いいですね", "行きましょう", "ぜひ"], ["いいですね。行きましょう。", "Sounds great. Let's go."]),
+          s("accept", ["そうですか。時間があったら、一緒に映画を見に行きませんか？", "I see. If you have time, would you like to go see a movie together?"], "Accept the invitation.", ["いいですね", "行きましょう", "ぜひ"], ["いいですね。行きましょう。", "Sounds great. Let's go."]),
           s("genre", ["何の映画が見たいですか？", "What kind of movie do you want to see?"], "Say what kind of movie you'd like.", ["アニメ", "アクション", "コメディ", "〜が見たいです"], ["アニメが見たいです。", "I want to see an anime film."]),
           s("time", ["何時に会いましょうか？", "What time shall we meet?"], "Suggest a time.", ["十時", "午後一時", "〜はどうですか"], ["一時はどうですか？", "How about one o'clock?"]),
           s("place", ["いいですよ。どこで会いましょうか？", "OK. Where shall we meet?"], "Suggest a meeting place.", ["駅の改札", "映画館の前", "〜で会いましょう"], ["駅の改札で会いましょう。", "Let's meet at the station ticket gates."]),
@@ -395,9 +395,9 @@ export const MISSION_TOPICS: MissionTopic[] = [
         sakuraRole: "Friend",
         steps: [
           s("did", ["おはようございます。週末は何をしましたか？", "Good morning. What did you do at the weekend?"], "Say what you did.", ["買い物しました", "公園に行きました", "〜ました"], ["公園に行きました。", "I went to the park."]),
-          s("company", ["いいですね。だれと行きましたか？", "Nice. Who did you go with?"], "Say who you went with.", ["一人で", "友達と", "家族と"], ["友達と行きました。", "I went with friends."]),
+          s("company", ["いいですね。だれと一緒でしたか？", "Nice. Who were you with?"], "Say who you went with.", ["一人で", "友達と", "家族と"], ["友達と行きました。", "I went with friends."]),
           s("how", ["どうでしたか？", "How was it?"], "Say how it was.", ["楽しかったです", "きれいでした", "人が多かったです"], ["とても楽しかったです。", "It was really fun."]),
-          s("next", ["次の週末は何をしますか？", "What are you doing next weekend?"], "Say your plan for next weekend.", ["〜に行きます", "〜するつもりです", "まだ決めていません"], ["海に行きます。", "I'm going to the beach."]),
+          s("next", ["次の週末は何をしますか？", "What are you doing next weekend?"], "Say where you'll go next weekend.", ["〜に行きます", "海", "山"], ["海に行きます。", "I'm going to the beach."]),
           s("invite", ["いいなあ。私も行きたいです！", "Lucky you. I want to go too!"], "Invite her to come along.", ["一緒に行きませんか", "いいですよ", "ぜひ"], ["じゃあ、一緒に行きませんか？", "Then why don't you come with me?"]),
         ],
         closing: { ja: "本当？うれしい！", en: "Really? I'm so happy!" },
@@ -410,11 +410,11 @@ export const MISSION_TOPICS: MissionTopic[] = [
         steps: [
           s("place", ["来月、連休がありますね。どこか行きますか？", "There's a long weekend next month. Are you going anywhere?"], "Say where you'd like to go.", ["京都", "温泉", "〜に行きたいです", "まだ決めていません"], ["京都に行きたいです。", "I want to go to Kyoto."]),
           s("transport", ["いいですね！何で行きますか？", "Nice! How will you get there?"], "Say how you'll travel.", ["新幹線", "バス", "車", "〜で行きます"], ["新幹線で行きます。", "I'll take the shinkansen."]),
-          s("activity", ["京都で何をしたいですか？", "What do you want to do in Kyoto?"], "Say what you want to do there.", ["お寺を見たい", "温泉に入りたい", "〜たいです"], ["お寺を見たいです。", "I want to see the temples."]),
+          s("activity", ["いいですね！そこで何をしたいですか？", "Nice! What do you want to do there?"], "Say what you want to do there.", ["お寺を見たい", "温泉に入りたい", "〜たいです"], ["お寺を見たいです。", "I want to see the temples."]),
           s("nights", ["何泊しますか？", "How many nights will you stay?"], "Say how many nights, or that it's a day trip.", ["一泊", "二泊", "泊まりません"], ["二泊します。", "Two nights."]),
           s("souvenir", ["お土産、楽しみにしていますね！", "I'll be looking forward to a souvenir!"], "Reply to her (promise one, or ask what she'd like).", ["もちろん", "何がいいですか", "買ってきます"], ["もちろん。何がいいですか？", "Of course. What would you like?"]),
         ],
-        closing: { ja: "八つ橋がいいな。気をつけて行ってきてね。", en: "Yatsuhashi sweets would be nice. Have a safe trip." },
+        closing: { ja: "おいしいお菓子がいいな。気をつけて行ってきてね。", en: "Some tasty sweets would be nice. Have a safe trip." },
       },
       {
         id: "weekend-hanami",

@@ -65,7 +65,9 @@ export function sanitizeWardrobe(raw: unknown): WardrobeState {
 }
 
 export type WardrobeItemState = WardrobeItem & { state: "locked" | "claimable" | "owned"; badgeTitle: string };
-export type WardrobeDTO = { items: WardrobeItemState[]; equipped: Equipped; claimable: number };
+/** Every badge with its state, so the client can pop up the ones that unlock during a session */
+export type BadgeStateDTO = { id: string; title: string; jp: string; desc: string; icon: string; unlocked: boolean };
+export type WardrobeDTO = { items: WardrobeItemState[]; equipped: Equipped; claimable: number; badges: BadgeStateDTO[] };
 
 /** The VRM to load for an outfit: hair and outfit variants are combined in one VRoid export per pair */
 export function modelUrlFor(equipped: Equipped): string {

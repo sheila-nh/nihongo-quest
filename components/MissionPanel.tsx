@@ -7,10 +7,14 @@ import { Kana } from "./MixedText";
 
 type ScriptSettings = Pick<Settings, "scriptMode" | "showKanji">;
 
-/** What a tapped chip adds to the input: kana when the learner reads kana only, otherwise as written */
-/* Hint chips: one sideways-scrolling row on phones (saves height), wrapped from sm up */
-const chipText = (raw: string, r: Rendered | undefined, s: ScriptSettings) =>
-  (s.showKanji || !r ? raw : r.ruby.map((x) => x.reading ?? x.text).join("")).replace(/^〜/, "");
+/**
+ * What a tapped chip adds to the input, in the same script as a mic transcript (transcriptFor): romaji whenever
+ * romaji is shown, otherwise kana (no furigana) or the text as written. A leading 〜 / ~ placeholder is dropped.
+ */
+const chipText = (raw: string, r: Rendered | undefined, s: ScriptSettings) => {
+  const text = !r ? raw : s.scriptMode !== "kana" && r.romaji ? r.romaji : s.showKanji ? raw : r.ruby.map((x) => x.reading ?? x.text).join("");
+  return text.replace(/^[〜~]\s*/, "");
+};
 
 /** Japanese in the learner's script: kana or kanji+furigana, with romaji (or romaji only) */
 function Jp({ r, raw, settings, strong }: { r?: Rendered; raw: string; settings: ScriptSettings; strong?: boolean }) {

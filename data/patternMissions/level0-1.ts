@@ -203,7 +203,7 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         steps: [
           s("language", ["どうなさいましたか？", "What seems to be the problem?"], "Say you don't understand the announcement using 〜がわかりません.", ["アナウンス", "日本語", "〜がわかりません"], ["すみません、アナウンスがわかりません。", "Sorry, I don't understand the announcement."]),
           s("platform", ["電車が十分遅れています。どちらまでですか？", "The train is ten minutes late. Where are you going?"], "Say you don't know which platform using 〜がわかりません.", ["ホーム", "何番線", "〜がわかりません"], ["横浜に行きます。ホームがわかりません。", "I'm going to Yokohama. I don't know the platform."]),
-          s("transfer", ["四番線です。品川で乗り換えてください。", "Platform 4. Please change at Shinagawa."], "Say you don't understand how to transfer using 〜がわかりません.", ["乗り換え", "乗り換え方", "〜がわかりません"], ["乗り換えがわかりません。", "I don't understand the transfer."]),
+          s("transfer", ["それなら、四番線です。品川で乗り換えてください。", "Then it's platform 4. Please change at Shinagawa."], "Say you don't understand how to transfer using 〜がわかりません.", ["乗り換え", "乗り換え方", "〜がわかりません"], ["乗り換えがわかりません。", "I don't understand the transfer."]),
         ],
         closing: { ja: "では、地図を書きますね。", en: "Then I'll draw you a map." },
       },
@@ -221,10 +221,10 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         sakuraRole: "Coworker",
         steps: [
           s("morning", ["毎朝、何時に起きますか？", "What time do you get up every morning?"], "Say when you get up using 〜ます.", ["六時", "七時", "起きます"], ["毎朝、六時に起きます。", "I get up at six every morning."]),
-          s("breakfast", ["早いですね！朝ご飯は食べますか？", "Early! Do you eat breakfast?"], "Say whether you eat breakfast using 〜ます or 〜ません.", ["パン", "食べます", "食べません"], ["はい、パンを食べます。", "Yes, I eat bread."]),
+          s("breakfast", ["そうですか。朝ご飯は食べますか？", "I see. Do you eat breakfast?"], "Say whether you eat breakfast using 〜ます or 〜ません.", ["パン", "食べます", "食べません"], ["はい、パンを食べます。", "Yes, I eat bread."]),
           s("commute", ["会社まで何で来ますか？", "How do you come to work?"], "Say how you get to work using 〜ます.", ["電車", "自転車", "来ます", "行きます"], ["電車で来ます。", "I come by train."]),
         ],
-        closing: { ja: "私も電車です。同じですね！", en: "I take the train too. Same!" },
+        closing: { ja: "そうですか。私は電車で来ます。", en: "I see. I come by train." },
       },
       {
         id: "masu-party",
@@ -233,7 +233,7 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         sakuraRole: "Coworker at a party",
         steps: [
           s("alcohol", ["ビール、飲みますか？", "Do you drink beer?"], "Say whether you drink alcohol using 〜ます or 〜ません.", ["飲みます", "お酒は飲みません", "ジュース"], ["すみません、お酒は飲みません。", "Sorry, I don't drink alcohol."]),
-          s("food", ["じゃあ、ウーロン茶ですね。刺身は食べますか？", "Oolong tea, then. Do you eat sashimi?"], "Say whether you eat sashimi using 〜ます or 〜ません.", ["刺身", "食べます", "食べません"], ["はい、よく食べます。", "Yes, I often eat it."]),
+          s("food", ["わかりました。刺身は食べますか？", "Got it. Do you eat sashimi?"], "Say whether you eat sashimi using 〜ます or 〜ません.", ["刺身", "食べます", "食べません"], ["はい、よく食べます。", "Yes, I often eat it."]),
           s("home", ["今日は何時ごろ帰りますか？", "About what time will you go home today?"], "Say when you'll go home using 〜ます.", ["九時ごろ", "帰ります"], ["九時ごろ帰ります。", "I'll go home around nine."]),
         ],
         closing: { ja: "じゃあ、それまで楽しみましょう！", en: "Then let's enjoy ourselves until then!" },
@@ -245,10 +245,10 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         sakuraRole: "Neighbour",
         steps: [
           s("plan", ["明日は休みですか？何をしますか？", "Is tomorrow your day off? What will you do?"], "Say what you'll do using 〜ます.", ["買い物します", "掃除します", "〜ます"], ["明日は買い物します。", "Tomorrow I'll go shopping."]),
-          s("where", ["どこで買い物しますか？", "Where will you shop?"], "Say where you'll go using 〜ます.", ["駅前", "デパート", "行きます"], ["駅前のスーパーに行きます。", "I'll go to the supermarket by the station."]),
+          s("where", ["いいですね。どこに行きますか？", "Nice. Where will you go?"], "Say where you'll go using 〜ます.", ["駅前", "デパート", "行きます"], ["駅前のスーパーに行きます。", "I'll go to the supermarket by the station."]),
           s("cook", ["夜は自分で料理しますか？", "Will you cook for yourself in the evening?"], "Say whether you'll cook using 〜ます or 〜ません.", ["料理します", "作ります", "しません"], ["はい、カレーを作ります。", "Yes, I'll make curry."]),
         ],
-        closing: { ja: "いいですね。おいしそう！", en: "Nice. Sounds delicious!" },
+        closing: { ja: "そうですか。いい休みにしてくださいね。", en: "I see. Have a nice day off." },
       },
     ],
   },
@@ -262,7 +262,7 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         sakuraRole: "Coworker",
         steps: [
           s("did", ["おはようございます。週末は何をしましたか？", "Good morning. What did you do at the weekend?"], "Say what you did using 〜ました.", ["映画を見ました", "買い物しました", "〜ました"], ["映画を見ました。", "I watched a movie."]),
-          s("with", ["いいですね！だれと行きましたか？", "Nice! Who did you go with?"], "Say who you went with using 〜ました.", ["友達と", "一人で", "行きました"], ["友達と行きました。", "I went with a friend."]),
+          s("with", ["いいですね！だれと一緒でしたか？", "Nice! Who were you with?"], "Say who you went with using 〜ました.", ["友達と", "一人で", "行きました"], ["友達と行きました。", "I went with a friend."]),
           s("after", ["そのあと、何をしましたか？", "What did you do after that?"], "Say what you did afterwards using 〜ました.", ["ご飯を食べました", "帰りました", "〜ました"], ["一緒に晩ご飯を食べました。", "We had dinner together."]),
         ],
         closing: { ja: "楽しい週末でしたね。", en: "Sounds like a fun weekend." },
@@ -303,7 +303,7 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
         sakuraRole: "Friend",
         steps: [
           s("place", ["日本でどこに行きたいですか？", "Where do you want to go in Japan?"], "Say where you want to go using 〜たいです.", ["北海道", "沖縄", "行きたいです"], ["北海道に行きたいです。", "I want to go to Hokkaido."]),
-          s("do", ["北海道で何をしたいですか？", "What do you want to do in Hokkaido?"], "Say what you want to do using 〜たいです.", ["スキー", "雪まつりを見たい", "〜たいです"], ["スキーをしたいです。", "I want to go skiing."]),
+          s("do", ["いいですね！そこで何をしたいですか？", "Nice! What do you want to do there?"], "Say what you want to do using 〜たいです.", ["スキー", "雪まつりを見たい", "〜たいです"], ["スキーをしたいです。", "I want to go skiing."]),
           s("eat", ["何を食べたいですか？", "What do you want to eat?"], "Say what you want to eat using 〜たいです.", ["カニ", "ラーメン", "食べたいです"], ["カニを食べたいです。", "I want to eat crab."]),
         ],
         closing: { ja: "いいですね！私も行きたくなりました。", en: "Sounds great! Now I want to go too." },
@@ -318,7 +318,7 @@ export const PATTERN_MISSIONS_0_1: PatternMissions[] = [
           s("place", ["近くの店と駅前の店、どっちに行きたいですか？", "The shop nearby or the one by the station, which do you want to go to?"], "Say where you want to go using 〜たいです.", ["近くの店", "駅前", "行きたいです"], ["近くの店に行きたいです。", "I want to go to the place nearby."]),
           s("time", ["何時に出たいですか？", "What time do you want to leave?"], "Say when you want to leave using 〜たいです.", ["十二時", "早く", "出たいです"], ["十二時に出たいです。", "I want to leave at twelve."]),
         ],
-        closing: { ja: "じゃあ、十二時にロビーで！", en: "See you in the lobby at twelve, then!" },
+        closing: { ja: "じゃあ、その時間にロビーで！", en: "See you in the lobby then!" },
       },
       {
         id: "tai-school",

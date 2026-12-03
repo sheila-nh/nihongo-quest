@@ -7,8 +7,9 @@ import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { Expression } from "@/lib/types";
 import type { MouthShape } from "@/lib/speech";
 import type { PokeRegion } from "@/lib/pokeReactions";
-import { GESTURES, POSES, envelope, type Gesture, type Motion, type Pose } from "./avatarMotion";
+import { GESTURES, POSES, envelope, explainingParts, type Gesture, type Motion, type Pose } from "./avatarMotion";
 import { applyLook, hasHeadwear, measureHair, type AvatarLook } from "./avatarLook";
+import { loadGltf } from "@/lib/vrmLoad";
 import { modelSrc, renderPixelRatio } from "@/lib/device";
 
 export type { Gesture, Pose } from "./avatarMotion";
@@ -84,6 +85,9 @@ const MOOD_TARGETS: Record<AvatarMood, Partial<Record<string, number>>> = {
 const TALK_CAP: Record<string, number> = { happy: 0.2, relaxed: 0.2, sad: 0.2, surprised: 0.2, angry: 0.2 };
 
 const VISEMES = ["aa", "ih", "ou", "ee", "oh"] as const;
+/** Idle sway: seconds for one left-right-left rock */
+const SWAY_PERIOD = 3.6;
+
 /** Moods that are reactions: they fade back to the idle smile this long after Sakura stops talking */
 const REACTION_MOODS: AvatarMood[] = ["happy", "surprised", "sad"];
 const REACTION_HOLD = 3.5;
@@ -122,6 +126,8 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
   /** Set when a mood is requested, so the render loop restarts the reaction timer */
   const moodSetRef = useRef(false);
   const poseRef = useRef<Pose>("idle");
+  /** When the current pose was set (seconds, performance clock): the explaining pose cycles from there */
+  const poseSinceRef = useRef(0);
   /** Requested gesture; picked up by the render loop (also queues gestures asked for before the model loads) */
   const gestureReq = useRef<Gesture | null>(null);
   /** Dev only: freeze a gesture at a given progress for screenshots */
@@ -146,7 +152,11 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         gestureReq.current = g;
         lastGestureRef.current = g;
       },
-      setPose: (p) => (poseRef.current = p),
+      // Restarted on every call, so each lesson section begins with Sakura pointing at the panel
+      setPose: (p) => {
+        poseRef.current = p;
+        poseSinceRef.current = performance.now() / 1000;
+      },
       isBusy: () => poseRef.current !== "idle" || moodRef.current === "thinking" || mouthRef.current > 0.05 || !!shapeRef.current,
     };
     if (process.env.NODE_ENV !== "production") {
@@ -227,11 +237,11 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
     /** Load a VRM and swap it in; the previous model stays visible until the new one is ready (wardrobe changes) */
-    const loadModel = (url: string) => {
+    const loadModel = (url: string, lite = true) => {
     const token = ++loadToken;
     if (vrm) setSwapping(true);
-    loader.load(
-      modelSrc(url),
+    const src = lite ? modelSrc(url) : url;
+    loadGltf(loader, src, setProgress).then(
       (gltf) => {
         const loaded = gltf.userData.vrm as VRM | undefined;
         if (disposed || token !== loadToken) {
@@ -283,10 +293,14 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         setStatus("ready");
         setSwapping(false);
       },
-      (e) => e.total && setProgress(Math.round((e.loaded / e.total) * 100)),
       (err) => {
-        console.error("VRM load failed", err);
         if (disposed || token !== loadToken) return;
+        // No lite copy (e.g. a new model before `npm run models:lite`): load the original instead
+        if (src !== url) {
+          console.warn("[avatar] lite model missing, loading the original:", url);
+          return loadModel(url, false);
+        }
+        console.error("VRM load failed", err);
         setSwapping(false);
         if (!vrm) setStatus("error");
       },
@@ -391,13 +405,18 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         const hold = holdRef.current;
 
         // ---- 1. base pose: arms down, breathing, sway, idle weight shift ----
+        // Gentle side-to-side rocking (like Perxona's idle): hips shift and tilt, the upper body leans back the
+        // other way and the head follows a little; the hair swings on its own (VRM spring bones)
+        const sway = Math.sin((t * Math.PI * 2) / SWAY_PERIOD);
+        const swayLate = Math.sin((t * Math.PI * 2) / SWAY_PERIOD - 0.6);
         const rot: Motion["bones"] = {
+          hips: [0, sway * 0.02, sway * 0.03],
           leftUpperArm: [0, 0, -1.25 + Math.sin(t * 1.1) * 0.02],
           rightUpperArm: [0, 0, 1.25 - Math.sin(t * 1.1 + 0.5) * 0.02],
           leftLowerArm: [0, -0.25, 0],
           rightLowerArm: [0, 0.25, 0],
-          spine: [Math.sin(t * 1.6) * 0.015, Math.sin(t * 0.5) * 0.03, Math.sin(t * 0.35) * 0.02],
-          neck: [Math.sin(t * 0.9) * 0.02 + talkNod, talkTurn, Math.sin(t * 0.6) * 0.02],
+          spine: [Math.sin(t * 1.6) * 0.015, Math.sin(t * 0.5) * 0.03, Math.sin(t * 0.35) * 0.015 - swayLate * 0.035],
+          neck: [Math.sin(t * 0.9) * 0.02 + talkNod, talkTurn, Math.sin(t * 0.6) * 0.015 + swayLate * 0.025],
         };
         const exprAdd: Record<string, number> = {};
         const lookGoal = new THREE.Vector2();
@@ -435,7 +454,9 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         };
         for (const k of Object.keys(poseWeights)) {
           poseWeights[k] = hold ? (active[k] ? 1 : 0) : poseWeights[k] + ((active[k] ? 1 : 0) - poseWeights[k]) * Math.min(1, 3.5 * dt);
-          blend(POSES[k as keyof typeof POSES](t), poseWeights[k]);
+          if (k === "explaining") {
+            for (const [m, w] of explainingParts(t, performance.now() / 1000 - poseSinceRef.current)) blend(m, poseWeights[k] * w);
+          } else blend(POSES[k as keyof typeof POSES](t), poseWeights[k]);
         }
 
         // ---- 3. one-shot gesture ----
@@ -460,7 +481,7 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         for (const name of touchedBones) if (!(name in rot)) h.getNormalizedBoneNode(name)?.rotation.set(0, 0, 0);
         touchedBones = new Set(Object.keys(rot) as (keyof typeof rot)[]);
         const hips = h.getNormalizedBoneNode("hips");
-        if (hips) hips.position.set(hipsRest.x + Math.sin(t * 0.35) * 0.012, hipsRest.y, hipsRest.z);
+        if (hips) hips.position.set(hipsRest.x + Math.sin(t * 0.35) * 0.006 + sway * 0.018, hipsRest.y, hipsRest.z);
 
         // eyes: ease towards the goal, expressed as a point near the camera
         look.lerp(lookGoal, hold ? 1 : Math.min(1, 5 * dt));

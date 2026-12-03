@@ -8,6 +8,10 @@ import type { AvatarHandle, AvatarMood } from "./Avatar";
 import type { AppApi, ShellUser } from "./useApp";
 import ConversationView from "./ConversationView";
 import PhrasesView from "./PhrasesView";
+import HomeView from "./HomeView";
+import BadgePopup from "./BadgePopup";
+import type { BadgeStateDTO } from "@/lib/wardrobe";
+import type { ScenarioId } from "@/lib/types";
 import WordsView from "./WordsView";
 import ProfileView from "./ProfileView";
 import UserAvatar from "./UserAvatar";
@@ -23,7 +27,7 @@ import { pickReaction, type PokeReaction, type PokeRegion } from "@/lib/pokeReac
 const Avatar = dynamic(() => import("./Avatar"), { ssr: false });
 const PerxonaStage = dynamic(() => import("./PerxonaStage"), { ssr: false });
 
-type Tab = "chat" | "phrases" | "words" | "profile";
+type Tab = "home" | "chat" | "phrases" | "words" | "profile";
 
 export default function AppShell() {
   const avatarRef = useRef<AvatarHandle>(null);
@@ -31,7 +35,8 @@ export default function AppShell() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("chat");
+  // After login: the home road map (also behind the logo)
+  const [tab, setTab] = useState<Tab>("home");
   const [user, setUser] = useState<ShellUser | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [equipped, setEquipped] = useState<Equipped>(NOTHING_EQUIPPED);
@@ -54,6 +59,10 @@ export default function AppShell() {
   // Bumping convKey remounts ConversationView; patternToStart tells it to open a pattern practice
   const [convKey, setConvKey] = useState(0);
   const [patternToStart, setPatternToStart] = useState<string | null>(null);
+  const [scenarioToStart, setScenarioToStart] = useState<ScenarioId | null>(null);
+  // Bumping phrasesKey remounts PhrasesView; patternToOpen opens that pattern's page
+  const [phrasesKey, setPhrasesKey] = useState(0);
+  const [patternToOpen, setPatternToOpen] = useState<string | null>(null);
 
   useEffect(() => {
     playerRef.current = new SpeechPlayer(
@@ -137,14 +146,27 @@ export default function AppShell() {
     void fetch(`/api/words?word=${encodeURIComponent(word)}`, { method: "DELETE" });
   }, []);
 
-  /** Re-check the wardrobe; when a new item becomes claimable, Sakura mentions it */
+  /**
+   * Re-check the wardrobe (after drills and messages). Badges that unlocked since the last check pop up with
+   * confetti (the first check of a visit only sets the baseline); otherwise Sakura mentions a new claimable item.
+   */
   const lastClaimable = useRef<number | null>(null);
+  const knownBadges = useRef<Set<string> | null>(null);
+  const [badgeQueue, setBadgeQueue] = useState<BadgeStateDTO[]>([]);
   const refreshWardrobe = useCallback(() => {
     fetch("/api/wardrobe")
       .then((r) => (r.ok ? r.json() : null))
       .then((w: WardrobeDTO | null) => {
         if (!w) return;
-        if (lastClaimable.current !== null && w.claimable > lastClaimable.current) {
+        const unlockedNow = (w.badges ?? []).filter((b) => b.unlocked);
+        const fresh = knownBadges.current ? unlockedNow.filter((b) => !knownBadges.current!.has(b.id)) : [];
+        knownBadges.current = new Set(unlockedNow.map((b) => b.id));
+        if (fresh.length) {
+          setBadgeQueue((q) => [...q, ...fresh]);
+          setBubble(`🏅 New badge: ${fresh[0].title}! やったね！`);
+          avatarRef.current?.gesture("cheer");
+          avatarRef.current?.setMood("happy");
+        } else if (lastClaimable.current !== null && w.claimable > lastClaimable.current) {
           setBubble("🎁 You unlocked something for me! Check my wardrobe in your profile ✨");
           avatarRef.current?.gesture("cheer");
         }
@@ -243,6 +265,19 @@ export default function AppShell() {
         setConvKey((k) => k + 1);
         setTab("chat");
       },
+      openPattern: (slug: string) => {
+        playerRef.current?.stop();
+        setPatternToOpen(slug);
+        setPhrasesKey((k) => k + 1);
+        setTab("phrases");
+      },
+      startTopic: (scenario: ScenarioId) => {
+        playerRef.current?.stop();
+        setSetting("scenario", scenario);
+        setScenarioToStart(scenario);
+        setConvKey((k) => k + 1);
+        setTab("chat");
+      },
       say: setBubble,
       toolbarEl,
       stageCornerEl,
@@ -320,13 +355,24 @@ export default function AppShell() {
 
   return (
     <div className="flex h-dvh flex-col text-[var(--fg)]">
+      {badgeQueue[0] && (
+        <BadgePopup
+          key={badgeQueue[0].id}
+          badge={badgeQueue[0]}
+          onClose={() => setBadgeQueue((q) => q.slice(1))}
+          onClaim={async (itemId) => {
+            await fetch("/api/wardrobe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", itemId }) });
+            refreshWardrobe();
+          }}
+        />
+      )}
       {/* ── Header ── */}
       <header className="relative z-20 flex items-stretch gap-2 border-b border-[var(--line)] bg-white/95 px-3 shadow-[0_2px_10px_rgb(91_67_57/0.06)] sm:gap-4 sm:px-5">
-        <Logo />
+        <Logo onClick={() => setTab("home")} />
         <nav className="flex min-w-0 flex-1 items-stretch">
           <HeaderTab
             active={tab === "chat" || tab === "phrases"}
-            onClick={() => setTab(tab === "chat" || tab === "phrases" ? tab : "chat")}
+            onClick={() => setTab(tab === "chat" || tab === "phrases" ? tab : "phrases")}
             icon="/img/icon-learn.png"
             label="Learn"
           />
@@ -369,8 +415,9 @@ export default function AppShell() {
 
       {/* ── Mode bar ── */}
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 sm:gap-3 sm:px-5 sm:pt-2">
-        <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />
+        {/* Yasashii Phrase is the main feature, so it comes first */}
         <ModeButton active={tab === "phrases"} onClick={() => setTab("phrases")} img="/img/mode-phrase" label="Yasashii Phrase" tint="pink" phoneHidden={!learning} />
+        <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />
         {/* Views portal their own controls (topic picker, progress…) in here */}
         <div ref={setToolbarEl} className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 empty:hidden sm:basis-0" />
       </div>
@@ -451,9 +498,19 @@ export default function AppShell() {
             </div>
           )}
           {tab === "chat" && (
-            <ConversationView key={convKey} api={api} patternToStart={patternToStart} onPatternStarted={() => setPatternToStart(null)} />
+            <ConversationView
+              key={convKey}
+              api={api}
+              patternToStart={patternToStart}
+              scenarioToStart={scenarioToStart}
+              onPatternStarted={() => {
+                setPatternToStart(null);
+                setScenarioToStart(null);
+              }}
+            />
           )}
-          {tab === "phrases" && <PhrasesView api={api} />}
+          {tab === "home" && <HomeView api={api} />}
+          {tab === "phrases" && <PhrasesView key={phrasesKey} api={api} initialSlug={patternToOpen} onOpened={() => setPatternToOpen(null)} />}
           {tab === "words" && <WordsView api={api} />}
           {tab === "profile" && <ProfileView api={api} />}
         </main>
@@ -462,12 +519,13 @@ export default function AppShell() {
   );
 }
 
-function Logo() {
+/** The logo takes the learner back to the home road map */
+function Logo({ onClick }: { onClick: () => void }) {
   return (
-    <div className="flex shrink-0 items-center py-1.5">
+    <button onClick={onClick} className="flex shrink-0 items-center py-1.5" title="Home: your progress and next lesson">
       {/* eslint-disable-next-line @next/next/no-img-element -- static logo */}
-      <img src="/img/logo.png" alt="Nihongo Quest" className="h-11 w-auto sm:h-[60px]" />
-    </div>
+      <img src="/img/logo.png" alt="Nihongo Quest — home" className="h-11 w-auto sm:h-[60px]" />
+    </button>
   );
 }
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, type VRM } from "@pixiv/three-vrm";
 import type { ItemLook } from "@/lib/wardrobe";
+import { loadGltf } from "@/lib/vrmLoad";
 import { modelSrc } from "@/lib/device";
 
 /**
@@ -67,7 +68,8 @@ function loadAccessory(url: string): Promise<THREE.Group> {
   const p = (async () => {
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
-    const gltf = await loader.loadAsync(modelSrc(url));
+    // Lite copy first; the original if it's missing
+    const gltf = await loadGltf(loader, modelSrc(url)).catch(() => loader.loadAsync(url));
     const vrm = gltf.userData.vrm as VRM;
     vrm.scene.updateMatrixWorld(true);
     const head = vrm.humanoid.getRawBoneNode("head");

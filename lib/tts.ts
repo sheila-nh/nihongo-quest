@@ -3,8 +3,11 @@ import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import type { MouthCue } from "./lipsync";
+import { cuesFromAlignment, cuesFromVoicevox, wavSeconds } from "./moraLipsync";
 
 const run = promisify(execFile);
+const wantsEngineCues = () => process.env.LIPSYNC !== "rhubarb" && process.env.LIPSYNC !== "off";
 
 const PROVIDER = process.env.TTS_PROVIDER || "say";
 const SAY_VOICE = process.env.SAY_VOICE || "Kyoko";
@@ -35,7 +38,8 @@ const EDGE_TIMEOUT_MS = 6000;
 const EDGE_RETRY_AFTER_MS = 10 * 60 * 1000;
 let edgeDownUntil = 0;
 
-export type Speech = { audio: Buffer; mimeType: string; provider: string };
+/** cues: mouth shapes from the engine's own timing (VOICEVOX moras, ElevenLabs characters), when it has them */
+export type Speech = { audio: Buffer; mimeType: string; provider: string; cues?: MouthCue[] | null };
 export type SpeechLang = "ja" | "en";
 
 /** macOS built-in voice — fully offline, ~0.5s per sentence */
@@ -158,9 +162,11 @@ async function elevenLabsRequest(text: string, slow: boolean, lang: SpeechLang):
   if (!ELEVENLABS_API_KEY || !ELEVENLABS_VOICE_ID) throw new Error("Set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID");
   if (lang === "ja") text = await speakableJapanese(text);
   const voice = lang === "en" ? ELEVENLABS_VOICE_ID_EN : ELEVENLABS_VOICE_ID;
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+  // with-timestamps also returns when each character is spoken (mora lip-sync; Japanese is sent as kana)
+  const timed = wantsEngineCues();
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}${timed ? "/with-timestamps" : ""}?output_format=mp3_44100_128`, {
     method: "POST",
-    headers: { "xi-api-key": ELEVENLABS_API_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
+    headers: { "xi-api-key": ELEVENLABS_API_KEY, "Content-Type": "application/json", Accept: timed ? "application/json" : "audio/mpeg" },
     body: JSON.stringify({
       text,
       model_id: ELEVENLABS_MODEL,
@@ -170,10 +176,178 @@ async function elevenLabsRequest(text: string, slow: boolean, lang: SpeechLang):
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (timed) {
+    const data = (await res.json()) as {
+      audio_base64: string;
+      alignment?: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] } | null;
+    };
+    const a = data.alignment;
+    const cues = a?.characters?.length ? cuesFromAlignment(a.characters, a.character_start_times_seconds, a.character_end_times_seconds) : null;
+    return { audio: Buffer.from(data.audio_base64, "base64"), mimeType: "audio/mpeg", provider: "elevenlabs", cues };
+  }
   return { audio: Buffer.from(await res.arrayBuffer()), mimeType: "audio/mpeg", provider: "elevenlabs" };
 }
 
+/**
+ * VOICEVOX + Piper (TTS_PROVIDER=voicevox): free voices we host ourselves, so they also run on a Linux server.
+ *   • Japanese → VOICEVOX engine over HTTP (default speaker 8 = 春日部つむぎ; credit "VOICEVOX:春日部つむぎ")
+ *   • English  → Kokoro-82M over HTTP (default voice af_heart, Apache-2.0): far livelier than Piper. The API is
+ *     Kokoro-FastAPI's (`scripts/kokoro-server.py` locally, its Docker image on a server). If Kokoro is down, Piper
+ *     (en_US-amy-medium; licence unclear) speaks instead.
+ * PIPER_SPEAKER picks a speaker in multi-speaker models (e.g. libritts_r) and PIPER_PITCH_SEMITONES shifts the
+ * English voice with Rubber Band (keep it small: +4 sounded unnatural).
+ * Both return WAV, so Rhubarb lip-sync (lib/lipsync.ts) works unchanged. On a Mac a failure falls back to `say`.
+ */
+const VOICEVOX_URL = (process.env.VOICEVOX_URL || "http://localhost:50021").replace(/\/+$/, "");
+const VOICEVOX_SPEAKER = Number(process.env.VOICEVOX_SPEAKER || 8);
+/** A touch slower than native for learners; the "slow voice" setting slows down further */
+const VOICEVOX_SPEED = Number(process.env.VOICEVOX_SPEED || 0.95);
+const VOICEVOX_SLOW_SPEED = Number(process.env.VOICEVOX_SLOW_SPEED || 0.75);
+const KOKORO_URL = (process.env.KOKORO_URL || "http://localhost:8880").replace(/\/+$/, "");
+const KOKORO_VOICE = process.env.KOKORO_VOICE || "af_heart";
+const KOKORO_SPEED = Number(process.env.KOKORO_SPEED || 1);
+const KOKORO_SLOW_SPEED = Number(process.env.KOKORO_SLOW_SPEED || 0.8);
+const PIPER_BIN = process.env.PIPER_BIN || path.join(process.cwd(), "tools/piper/.venv/bin/piper");
+const PIPER_MODEL = process.env.PIPER_MODEL || path.join(process.cwd(), "tools/piper/voices/en_US-amy-medium.onnx");
+/** Speaker in a multi-speaker model (libritts_r has 904), "" for single-speaker models like Amy */
+const PIPER_SPEAKER = process.env.PIPER_SPEAKER ?? "";
+/** Pitch shift in semitones for the English voice; 0 = Piper's own pitch */
+const PIPER_PITCH_SEMITONES = Number(process.env.PIPER_PITCH_SEMITONES ?? 0);
+
+/** Lessons and scripted lines repeat a lot, so generated audio is kept in memory */
+const localCache = new Map<string, Speech>();
+const LOCAL_CACHE_MAX = 300;
+
+/** Emoji and stray symbols would be read out letter by letter */
+const speakable = (text: string) => text.replace(/\p{Extended_Pictographic}|\uFE0F/gu, "").replace(/\s+/g, " ").trim();
+
+/**
+ * VOICEVOX reads kanji with its own dictionary. Two corrections before sending (the screen text is unchanged):
+ *   • "noun + はいりません/はいらない" is parsed as 入りません (hairimasen); は要りません reads ふくろわ いりません
+ *   • READING_FIXES words go in as kana (日本 → にほん, 降りそう → ふりそう), matching the furigana
+ */
+async function voicevoxText(text: string): Promise<string> {
+  const t = text
+    .replace(/(?<=[^\s、。！？!?])はいりません/g, "は要りません")
+    .replace(/(?<=[^\s、。！？!?])はいらない/g, "は要らない")
+    // Words VOICEVOX's own dictionary gets wrong (found by comparing it with our readings for every scenario line)
+    .replace(/お米/g, "オコメ")
+    .replace(/船便/g, "フナビン")
+    // The formula fragment "方、教えて" (〜方を教えてください): a lone 方 is かた (way of doing), not ほう
+    .replace(/^([\s〜~～]*)方(?=[、をは])/, "$1かた");
+  try {
+    const { withFixedReadings } = await import("./japanese");
+    return await withFixedReadings(t);
+  } catch {
+    return t;
+  }
+}
+
+type VoicevoxMora = { consonant: string | null; consonant_length: number | null; vowel: string; vowel_length: number };
+type VoicevoxQuery = { accent_phrases: { moras: VoicevoxMora[]; pause_mora: VoicevoxMora | null }[]; speedScale: number; prePhonemeLength: number; postPhonemeLength: number };
+
+async function voicevoxTTS(text: string, slow: boolean): Promise<Speech> {
+  const speaker = String(VOICEVOX_SPEAKER);
+  text = await voicevoxText(text);
+  // A formula fragment that opens with a particle ("はありますか"): the sentence-initial わ is so short that it
+  // vanishes or sounds like "ha". Lengthen it and add a short break after it ("wa, arimasu ka").
+  let leadParticle = false;
+  try {
+    const { startsWithParticle } = await import("./japanese");
+    leadParticle = await startsWithParticle(text);
+  } catch {}
+  if (leadParticle) text = text.replace(/^([\s〜~～]*[はへを])(?![、,])/, "$1、");
+  const q = await fetch(`${VOICEVOX_URL}/audio_query?${new URLSearchParams({ text, speaker })}`, { method: "POST", signal: AbortSignal.timeout(15_000) });
+  if (!q.ok) throw new Error(`VOICEVOX audio_query ${q.status}: ${(await q.text()).slice(0, 200)}`);
+  const query = (await q.json()) as VoicevoxQuery;
+  query.speedScale = slow ? VOICEVOX_SLOW_SPEED : VOICEVOX_SPEED;
+  const first = query.accent_phrases[0];
+  if (leadParticle && first?.moras[0]) {
+    const m = first.moras[0];
+    m.consonant_length = Math.max(m.consonant_length ?? 0, 0.08);
+    m.vowel_length *= 1.6;
+    query.prePhonemeLength = Math.max(query.prePhonemeLength, 0.2);
+    if (first.pause_mora) first.pause_mora.vowel_length = 0.12;
+  }
+  const res = await fetch(`${VOICEVOX_URL}/synthesis?${new URLSearchParams({ speaker })}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "audio/wav" },
+    body: JSON.stringify(query),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`VOICEVOX synthesis ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const audio = Buffer.from(await res.arrayBuffer());
+  // Mora lip-sync: the query holds the exact length of every consonant, vowel and pause
+  const cues = wantsEngineCues() ? cuesFromVoicevox(query, wavSeconds(audio)) : null;
+  return { audio, mimeType: "audio/wav", provider: "voicevox", cues };
+}
+
+async function kokoroTTS(text: string, slow: boolean): Promise<Speech> {
+  const res = await fetch(`${KOKORO_URL}/v1/audio/speech`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "kokoro", input: text, voice: KOKORO_VOICE, speed: slow ? KOKORO_SLOW_SPEED : KOKORO_SPEED, response_format: "wav" }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`Kokoro ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return { audio: Buffer.from(await res.arrayBuffer()), mimeType: "audio/wav", provider: "kokoro" };
+}
+
+/** English: Kokoro first, Piper if Kokoro isn't reachable */
+async function englishTTS(text: string, slow: boolean): Promise<Speech> {
+  try {
+    return await kokoroTTS(text, slow);
+  } catch (err) {
+    console.warn("[tts] Kokoro failed, using Piper:", err instanceof Error ? err.message : err);
+    return piperTTS(text, slow);
+  }
+}
+
+async function piperTTS(text: string, slow: boolean): Promise<Speech> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "nihongo-piper-"));
+  try {
+    const txt = path.join(dir, "in.txt");
+    const wav = path.join(dir, "out.wav");
+    await writeFile(txt, text, "utf8"); // text via a file, never as a CLI argument
+    const args = ["-m", PIPER_MODEL, "-i", txt, "-f", wav, "--length-scale", slow ? "1.3" : "1"];
+    if (PIPER_SPEAKER) args.push("-s", PIPER_SPEAKER);
+    await run(PIPER_BIN, args, { timeout: 30_000 });
+    if (PIPER_PITCH_SEMITONES) {
+      const shifted = path.join(dir, "pitched.wav");
+      try {
+        await run(RUBBERBAND_BIN, ["-3", "-q", "-p", String(PIPER_PITCH_SEMITONES), wav, shifted], { timeout: 30_000 });
+        return { audio: await readFile(shifted), mimeType: "audio/wav", provider: "piper" };
+      } catch (err) {
+        console.warn("[tts] Rubber Band pitch shift failed, using Piper's own pitch:", err instanceof Error ? err.message : err);
+      }
+    }
+    return { audio: await readFile(wav), mimeType: "audio/wav", provider: "piper" };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function selfHostedTTS(text: string, slow: boolean, lang: SpeechLang): Promise<Speech> {
+  const clean = speakable(text);
+  if (!clean) throw new Error("Nothing to speak");
+  const key = `${lang}|${slow ? 1 : 0}|${clean}`;
+  const hit = localCache.get(key);
+  if (hit) return hit;
+  const speech = lang === "en" ? await englishTTS(clean, slow) : await voicevoxTTS(clean, slow);
+  if (localCache.size >= LOCAL_CACHE_MAX) localCache.delete(localCache.keys().next().value!);
+  localCache.set(key, speech);
+  return speech;
+}
+
 export async function synthesize(text: string, slow = false, lang: SpeechLang = "ja"): Promise<Speech> {
+  if (PROVIDER === "voicevox") {
+    try {
+      return await selfHostedTTS(text, slow, lang);
+    } catch (err) {
+      if (process.platform !== "darwin") throw err;
+      console.warn(`[tts] ${lang === "en" ? "Kokoro/Piper" : "VOICEVOX"} failed, using macOS say:`, err instanceof Error ? err.message : err);
+    }
+  }
   if (PROVIDER === "elevenlabs") {
     try {
       return await elevenLabsTTS(text, slow, lang);

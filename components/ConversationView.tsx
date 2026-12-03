@@ -10,19 +10,34 @@ import { Seg } from "./AppShell";
 import type { AppApi } from "./useApp";
 import type { ConversationDTO } from "@/lib/conversations";
 import { LEVELS, SCENARIOS, scenarioById } from "@/lib/scenarios";
+
+/** Topic dropdown: the guided roleplay topics first, the open-ended Free talk and Ask Sakura at the bottom */
+const OPEN_ENDED: ScenarioId[] = ["free", "grammar"];
+const TOPIC_ORDER = [...SCENARIOS.filter((s) => !OPEN_ENDED.includes(s.id)), ...OPEN_ENDED.map((id) => scenarioById(id))];
 import type { ChatMessage, ScenarioId, TutorReply } from "@/lib/types";
 import type { MissionDTO, MissionProgressDTO } from "@/lib/missionTypes";
 import { HINT_CHIPS_AFTER, HINT_EXAMPLE_AFTER, MissionCard, MissionResult, Stars } from "./MissionPanel";
+import Confetti from "./Confetti";
 
 /** Short line for the speech bubble over the classroom */
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** What Sakura says (as herself, out of role) when a scenario is finished; one is picked at random */
+const CELEBRATIONS: [string, string][] = [
+  ["やったね！ミッションクリア！", "You did it! Mission complete!"],
+  ["すごい！よくできました！", "Amazing! Well done!"],
+  ["おめでとう！上手でしたよ！", "Congratulations! You did great!"],
+  ["できたね！その調子！", "You did it! Keep it up!"],
+];
+
 function bubbleText(reply: TutorReply, english: boolean) {
   const t = english && reply.english ? reply.english : reply.japanese;
   return t.length > 90 ? t.slice(0, 88) + "…" : t;
 }
 
-type Props = { api: AppApi; patternToStart: string | null; onPatternStarted: () => void };
+type Props = { api: AppApi; patternToStart: string | null; scenarioToStart?: ScenarioId | null; onPatternStarted: () => void };
 
-export default function ConversationView({ api, patternToStart, onPatternStarted }: Props) {
+export default function ConversationView({ api, patternToStart, scenarioToStart, onPatternStarted }: Props) {
   const { settings, setSetting } = api;
   const listRef = useRef<HTMLDivElement>(null);
   const voice = useVoiceInput(api.setPose);
@@ -30,7 +45,7 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
   const [conversation, setConversation] = useState<ConversationDTO | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [loading, setLoading] = useState(!!patternToStart);
+  const [loading, setLoading] = useState(!!patternToStart || !!scenarioToStart);
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState("");
   /** "Did you mean…?" after a mission answer by voice: the closest phrase the learner was shown */
@@ -75,6 +90,13 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
   }, [counting, input, stepKey]);
 
   const apiRef = useRef(api);
+  // The conversation on screen, so a delayed celebration can tell if the learner has already moved on
+  const conversationIdRef = useRef<string | null>(null);
+  /** Bumped to replay the confetti burst */
+  const [confetti, setConfetti] = useState(0);
+  useEffect(() => {
+    conversationIdRef.current = conversation?.id ?? null;
+  }, [conversation?.id]);
   useEffect(() => {
     apiRef.current = api;
   });
@@ -83,14 +105,33 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
     apiRef.current.setListening(listening);
   }, [listening]);
 
-  /** Show Sakura's reply: set her mood and (optionally) speak it */
-  const present = (msg: (ChatMessage & { skipGesture?: boolean }) | undefined) => {
-    if (msg?.role !== "tutor") return;
+  /** Show Sakura's reply: set her mood and (optionally) speak it. Resolves when she has finished saying it. */
+  const present = (msg: (ChatMessage & { skipGesture?: boolean }) | undefined): Promise<void> => {
+    if (msg?.role !== "tutor") return Promise.resolve();
     apiRef.current.setMood(msg.reply.expression);
     // Body language: a gentle head tilt when she corrects something, a little nod otherwise
     if (!msg.skipGesture) apiRef.current.gesture(msg.reply.correction?.corrected ? "tilt" : "nod");
     apiRef.current.say(bubbleText(msg.reply, apiRef.current.settings.english));
-    if (apiRef.current.settings.autoSpeak) void apiRef.current.speak(msg.reply.japanese, { id: msg.id, mood: msg.reply.expression });
+    if (apiRef.current.settings.autoSpeak) return apiRef.current.speak(msg.reply.japanese, { id: msg.id, mood: msg.reply.expression }).catch(() => {});
+    return sleep(2500); // no voice: give the learner time to read the closing line
+  };
+
+  /**
+   * A finished scenario: once Sakura has said her closing line (in role), she steps out of the role and
+   * celebrates with the learner (cheer, then clapping, and a short line). Skipped if the learner moved on.
+   */
+  const celebrate = async (afterClosing: Promise<void>, conversationId: string) => {
+    await afterClosing;
+    await sleep(350);
+    if (conversationIdRef.current !== conversationId) return;
+    const [ja, en] = CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)];
+    const a = apiRef.current;
+    a.setMood("happy");
+    a.gesture("cheer");
+    setConfetti((n) => n + 1);
+    setTimeout(() => conversationIdRef.current === conversationId && apiRef.current.gesture("clap"), 1900);
+    a.say(a.settings.english ? `${ja} — ${en}` : ja);
+    if (a.settings.autoSpeak) void a.speak(ja, { id: "celebrate", mood: "happy" });
   };
 
   /** POST a new conversation; state is only updated when the response arrives */
@@ -127,11 +168,16 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
     return requestConversation(body);
   };
 
-  // On mount: open a pattern practice if requested, otherwise resume the latest conversation
+  // On mount: open a pattern practice or a new topic scenario if requested (home road map), otherwise resume the latest conversation
+  // React Strict Mode runs mount effects twice in development: start (or load) only once
+  const mountedOnce = useRef(false);
   useEffect(() => {
-    if (patternToStart) {
+    if (mountedOnce.current) return;
+    mountedOnce.current = true;
+    if (patternToStart || scenarioToStart) {
       onPatternStarted();
-      void requestConversation({ patternSlug: patternToStart }); // loading already starts true
+      void requestConversation(patternToStart ? { patternSlug: patternToStart } : { scenario: scenarioToStart! }); // loading already starts true
+      void loadProgress();
       return;
     }
     fetch("/api/conversations")
@@ -174,12 +220,12 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
       if (data.userMessage) setMessages((m) => m.map((x) => (x.id === tempId ? data.userMessage : x)));
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       setMessages((m) => [...m, data.message]);
-      present(data.message);
+      const closing = present(data.message);
       if (data.mission) {
         setMission(data.mission);
         if (data.mission.completed) {
-          // A finished scenario: a little celebration and a fresh star count
-          setTimeout(() => api.gesture("cheer"), 400);
+          // A finished scenario: Sakura celebrates after her closing line, and the star count is refreshed
+          void celebrate(closing, conversation.id);
           void loadProgress();
         }
       }
@@ -239,21 +285,34 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
           onChange={(e) => changeScenario(e.target.value as ScenarioId)}
           className="min-w-0 flex-1 cursor-pointer bg-transparent py-1 pr-1 font-bold outline-none"
         >
-          {SCENARIOS.map((s) => (
+          {TOPIC_ORDER.map((s) => (
             <option key={s.id} value={s.id}>
               {s.emoji} {s.label}
-              {progress[s.id] ? `  ${"★".repeat(progress[s.id].done)}${"☆".repeat(progress[s.id].total - progress[s.id].done)}` : ""}
+              {/* Compact stars so the chosen topic fits on a phone */}
+              {progress[s.id] ? `  ★${progress[s.id].done}/${progress[s.id].total}` : ""}
             </option>
           ))}
         </select>
       </label>
-      <div className="seg" title="Japanese level">
-        {LEVELS.map((l) => (
-          <button key={l.id} aria-pressed={settings.level === l.id} onClick={() => setSetting("level", l.id)} title={l.hint}>
-            {l.label}
-          </button>
-        ))}
+      {/* Level: buttons from sm up, a small dropdown on phones (leaves room for the topic name) */}
+      <div className="hidden sm:block">
+        <div className="seg" title="Japanese level">
+          {LEVELS.map((l) => (
+            <button key={l.id} aria-pressed={settings.level === l.id} onClick={() => setSetting("level", l.id)} title={l.hint}>
+              {l.label}
+            </button>
+          ))}
+        </div>
       </div>
+      <label className="card flex h-10 shrink-0 items-center !rounded-xl px-2 text-sm font-bold sm:hidden" title="Japanese level">
+        <select value={settings.level} onChange={(e) => setSetting("level", e.target.value as typeof settings.level)} className="cursor-pointer bg-transparent outline-none">
+          {LEVELS.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </label>
       {conversation && (
         <button onClick={() => changeScenario(settings.scenario)} className="btn" title="New conversation">
           ↺<span className="hidden sm:inline"> New</span>
@@ -265,6 +324,7 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
   return (
     <>
       {api.toolbarEl && createPortal(toolbar, api.toolbarEl)}
+      {confetti > 0 && <Confetti key={confetti} />}
 
       <div ref={listRef} className="scroll-soft min-h-12 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5">
         {loaded && !conversation && !loading ? (
@@ -320,7 +380,7 @@ export default function ConversationView({ api, patternToStart, onPatternStarted
           hintLevel={hintLevel}
           settings={settings}
           onRestart={() => conversation && void startConversation({ restart: conversation.id })}
-          onChip={(h) => setInput((cur) => cur + h)} />}
+          onChip={(h) => setInput((cur) => (/[A-Za-z.,!?]$/.test(cur.trimEnd()) && /^[A-Za-z]/.test(h) ? `${cur.trimEnd()} ${h}` : cur + h))} />}
 
       {suggestion && conversation && !mission?.completed && (
         <div className="flex shrink-0 items-center gap-2 border-t border-[var(--line)] bg-amber-50 px-3 py-1.5 text-sm sm:px-4">

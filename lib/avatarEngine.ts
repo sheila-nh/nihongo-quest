@@ -43,8 +43,21 @@ export type PerxonaPause = "paused" | "credits";
 let creditCache: { at: number; value: PerxonaPause | null } | null = null;
 const CREDIT_TTL_MS = 5 * 60_000;
 
+/**
+ * PERXONA_UNLIMITED_UNTIL=YYYY-MM-DD: the organisers lifted the credit limit for an event (the extended hackathon
+ * competition and judging, until 20 Dec 2026), although the meter still shows the quota as used. Until the end of that day in
+ * Japan time the credit check is skipped; afterwards the guard is back on by itself, so a forgotten setting can't
+ * run up pay-as-you-go charges.
+ */
+function creditLimitLifted(): boolean {
+  const until = process.env.PERXONA_UNLIMITED_UNTIL;
+  if (!until || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return false;
+  return Date.now() < new Date(`${until}T23:59:59+09:00`).getTime();
+}
+
 export async function perxonaPause(): Promise<PerxonaPause | null> {
   if (process.env.PERXONA_PAUSED === "true") return "paused";
+  if (creditLimitLifted()) return null;
   if (creditCache && Date.now() - creditCache.at < CREDIT_TTL_MS) return creditCache.value;
   let value: PerxonaPause | null = "credits";
   const secret = process.env.PERXONA_CONNECT_SECRET_KEY;

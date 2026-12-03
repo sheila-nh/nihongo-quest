@@ -2,6 +2,7 @@
 
 import type { AvatarMood, Gesture, Pose } from "./Avatar";
 import type { Settings } from "@/lib/settings";
+import type { ScenarioId } from "@/lib/types";
 import type { Vocab } from "@/lib/types";
 import type { Gender } from "@/lib/avatars";
 import type { Equipped } from "@/lib/wardrobe";
@@ -29,6 +30,10 @@ export type AppApi = {
   removeWord: (word: string) => void;
   /** Jump to the Conversation tab and start practising a pattern */
   practisePattern: (slug: string) => void;
+  /** Open a Yasashii Phrase pattern page (from the home road map) */
+  openPattern: (slug: string) => void;
+  /** Start a new scenario of a conversation topic (from the home road map) */
+  startTopic: (scenario: ScenarioId) => void;
   /** Show a short line in Sakura's speech bubble over the classroom (null hides it) */
   say: (text: string | null) => void;
   /** Slot in the mode bar where the active view can portal its own controls */

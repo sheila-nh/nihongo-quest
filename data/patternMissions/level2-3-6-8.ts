@@ -222,7 +222,7 @@ export const PATTERN_MISSIONS_2_3_6_8: PatternMissions[] = [
           s("home", ["何時ごろですか？", "Around what time?"], "Say you'll go home first and change, then come, using 〜てから.", ["家に帰ってから", "着替えてから", "行きます"], ["一回家に帰ってから行きます。八時ごろです。", "I'll go home first and then come. Around eight."]),
           s("dinner", ["じゃあ、ご飯を食べますか？", "So, shall we eat?"], "Suggest eating first, then going to karaoke, using 〜てから.", ["ご飯を食べてから", "カラオケ"], ["ご飯を食べてから、カラオケに行きましょう。", "Let's eat and then go to karaoke."]),
         ],
-        closing: { ja: "いいですね！じゃあ、八時に駅で。", en: "Great! Eight o'clock at the station, then." },
+        closing: { ja: "いいですね！じゃあ、駅で待っていますね。", en: "Great! I'll wait for you at the station." },
       },
       {
         id: "te-kara-clinic",

@@ -32,6 +32,8 @@ const SLOT_SPOKEN: Record<string, string> = {
 /** English with "~" placeholders → speakable English */
 function speakableEnglish(s: string) {
   return s
+    // A closing parenthesis note becomes its own sentence, so the voice pauses: "please. Asking for something."
+    .replace(/([?!])?\s*\(([^()]+)\)\s*$/, (_, mark: string | undefined, note: string) => `${mark ?? "."} ${note.charAt(0).toUpperCase()}${note.slice(1)}.`)
     .replace(/[()]/g, ", ")
     .replace(/\s+\/\s+/g, ", or ")
     .replace(/~ing\b/g, "doing something")
@@ -44,6 +46,7 @@ function speakableEnglish(s: string) {
     .replace(/\s*,(\s*,)+/g, ",")
     .replace(/\s+([,.?!])/g, "$1")
     .replace(/,+([.?!])/g, "$1")
+    .replace(/…\./g, "…")
     .replace(/^[,\s]+|[,\s]+$/g, "")
     .trim();
 }
