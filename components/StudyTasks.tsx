@@ -42,10 +42,18 @@ export function TestRunner({ api, day, taskKey, onDone }: { api: AppApi; day: nu
     return (
       <div className="space-y-3 text-sm">
         <p className="text-base font-bold">{delayed ? "Final check" : taskKey === "pretest" ? "Quick check (before)" : "Quick check (after)"} · {items.length} questions</p>
+        <p className="rounded-2xl bg-[var(--accent-soft)] px-3 py-2">
+          {taskKey === "pretest"
+            ? "This check shows what you can already do before today's lesson. Most people don't know these yet, and that's exactly the point."
+            : taskKey === "posttest"
+              ? "This check shows what you can do right after today's lesson."
+              : "This check shows what you still remember a few days later."}{" "}
+          Please answer <b>on your own</b>, without a dictionary, a translator or AI. Your honest answers are what make the study useful.
+        </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Some questions ask you to <b>say a sentence in Japanese</b>. The words you need are shown. Tap the mic and speak.</li>
           <li>Others play a Japanese sentence <b>once</b>. Choose what it means.</li>
-          <li>It&apos;s fine not to know. This isn&apos;t a mark for you, and you won&apos;t see right or wrong answers. Just do your best.</li>
+          <li>It&apos;s fine not to know: just say what you can, or tap &quot;I can&apos;t answer this one&quot;. This isn&apos;t a mark for you, and you won&apos;t see right or wrong answers.</li>
         </ul>
         <button onClick={() => setStarted(true)} className="btn-primary btn-pink w-full">
           {left.length < items.length ? `Continue (${items.length - left.length}/${items.length})` : "▶ Start"}
@@ -291,12 +299,16 @@ function QuestionInput({ q, value, onChange }: { q: Question; value: unknown; on
   if (q.type === "number") {
     return (
       <input
-        type="number"
+        // a text field that only takes digits (a number field also accepts "e", "-" and "." for scientific notation)
+        type="text"
         inputMode="numeric"
-        min={q.min}
-        max={q.max}
-        value={typeof value === "number" ? value : ""}
-        onChange={(e) => onChange(e.target.value === "" ? undefined : Math.round(Number(e.target.value)))}
+        pattern="[0-9]*"
+        maxLength={String(q.max).length}
+        value={typeof value === "number" ? String(value) : ""}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "");
+          onChange(digits === "" ? undefined : Number(digits));
+        }}
         className="field w-28"
       />
     );
