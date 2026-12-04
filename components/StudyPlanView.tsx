@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppApi } from "./useApp";
 import type { DayDTO, StudyPlanDTO, TaskDTO } from "@/lib/studyPlan";
-import { QuestionnaireForm, TestRunner, TutorialRunner } from "./StudyTasks";
+import { QuestionnaireForm, TestRunner, TutorialRunner, WardrobePreview } from "./StudyTasks";
 import { QUESTIONNAIRES } from "@/data/studyQuestionnaires";
 
 type OpenTask = { day: number; key: string; kind: TaskDTO["kind"] };
@@ -73,7 +73,10 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
         ) : task.kind === "test" ? (
           <TestRunner api={api} day={task.day} taskKey={task.key} onDone={back} />
         ) : task.kind === "background" || task.kind === "check" || task.kind === "apir" || task.kind === "survey" ? (
-          <QuestionnaireForm qn={QUESTIONNAIRES[task.kind]} day={task.day} onDone={back} />
+          <div className="space-y-3">
+            {task.kind === "survey" && <WardrobePreview />}
+            <QuestionnaireForm qn={QUESTIONNAIRES[task.kind]} day={task.day} onDone={back} />
+          </div>
         ) : null}
       </div>
     );

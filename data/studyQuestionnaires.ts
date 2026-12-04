@@ -83,7 +83,7 @@ export const SURVEY: Questionnaire = {
   intro: "How did you like these parts of Nihongo Quest?",
   questions: [
     { id: "badges", type: "scale", text: "How satisfied were you with the badges and the badge pop-ups?", labels: SATISFIED5 },
-    { id: "wardrobe", type: "scale", text: "How satisfied were you with Sakura's wardrobe (outfits and accessories you could unlock)?", labels: SATISFIED5 },
+    { id: "wardrobe", type: "scale", text: "How satisfied were you with Sakura's wardrobe (12 outfits, hairstyles, backgrounds and accessories you can unlock with badges)?", labels: SATISFIED5 },
     { id: "streak", type: "scale", text: "How satisfied were you with the day streak and the activity calendar?", labels: SATISFIED5 },
     { id: "roadmap", type: "scale", text: "How satisfied were you with your study plan and the Learn steps?", labels: SATISFIED5 },
     { id: "celebrations", type: "scale", text: "How satisfied were you with the celebrations (confetti, Sakura cheering)?", labels: SATISFIED5 },

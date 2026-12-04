@@ -84,11 +84,28 @@ export async function buildProfile(userId: string): Promise<ProfileDTO | null> {
     user: { name: user.name, email: user.email, avatar: user.avatar, gender: isGender(user.gender) ? user.gender : null, createdAt: user.createdAt.toISOString() },
     stats,
     calendar,
-    badges: badgesFor(stats),
+    // Study accounts: a pattern counts for "First pattern" once one drill round (5 answers) is done, right or wrong
+    badges: badgesFor(stats, await isStudyAccount(userId), progress.filter((p) => p.attempts >= 5 && visible.has(p.patternId)).length),
   };
 }
 
-function badgesFor(s: ProfileStats): Badge[] {
+/** Enrolled study participants (lib/study.ts) get lower targets for two badges, so five are reachable in five days */
+async function isStudyAccount(userId: string): Promise<boolean> {
+  const p = await prisma.studyParticipant.findUnique({ where: { userId }, select: { eligible: true } });
+  return !!p?.eligible;
+}
+
+/**
+ * Study accounts: First pattern after one drill round of a pattern (5 answers, right or wrong), Chatterbox at 20
+ * messages (8 scenarios × at least 3 answers) and Hard worker at 40 drill answers (8 patterns × one round of 5), so
+ * every participant reaches First hello, First correct, First pattern, 3-day streak, Chatterbox and Hard worker (six
+ * badges, six wardrobe items) within the study.
+ */
+const STUDY_TARGETS = { chatterbox: 20, hardWorker: 40 };
+
+function badgesFor(s: ProfileStats, study = false, patternsPractised = 0): Badge[] {
+  const chatter = study ? STUDY_TARGETS.chatterbox : 50;
+  const drills = study ? STUDY_TARGETS.hardWorker : 100;
   const level0 = s.levels.find((l) => l.level === 0);
   const b = (id: string, icon: string, title: string, jp: string, desc: string, current: number, target: number): Badge => ({
     id,
@@ -103,11 +120,13 @@ function badgesFor(s: ProfileStats): Badge[] {
   return [
     b("first-hello", "👋", "First hello", "はじめまして", "Send your first message to Sakura", s.messagesSent, 1),
     b("first-correct", "⭕", "First correct", "せいかい", "Get a drill answer right", s.drillCorrect, 1),
-    b("first-pattern", "🌱", "First pattern", "はじめの一歩", "Learn your first Yasashii Phrase pattern", s.patternsLearned, 1),
+    study
+      ? b("first-pattern", "🌱", "First pattern", "はじめの一歩", "Finish a drill round of your first pattern", patternsPractised, 1)
+      : b("first-pattern", "🌱", "First pattern", "はじめの一歩", "Learn your first Yasashii Phrase pattern", s.patternsLearned, 1),
     b("starter-clear", "🎌", "Starter clear", "スタート", "Learn every Level 0 pattern", level0?.learned ?? 0, level0?.total ?? 1),
     b("phrase-bloom", "🌸", "Phrase bloom", "さくら満開", "Learn 10 patterns", s.patternsLearned, 10),
-    b("hard-worker", "✍️", "Hard worker", "がんばりや", "Answer 100 drills", s.drillAttempts, 100),
-    b("chatterbox", "💬", "Chatterbox", "おしゃべり", "Send 50 messages", s.messagesSent, 50),
+    b("hard-worker", "✍️", "Hard worker", "がんばりや", `Answer ${drills} drills`, s.drillAttempts, drills),
+    b("chatterbox", "💬", "Chatterbox", "おしゃべり", `Send ${chatter} messages`, s.messagesSent, chatter),
     b("explorer", "🗺️", "Explorer", "たんけん", "Chat on 5 different topics", s.topicsTried, 5),
     b("collector", "📒", "Word collector", "ことば集め", "Save 10 words", s.wordsSaved, 10),
     b("streak-3", "🔥", "3-day streak", "三日連続", "Practise 3 days in a row", s.longestStreak, 3),

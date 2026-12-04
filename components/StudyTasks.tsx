@@ -5,6 +5,7 @@ import type { AppApi } from "./useApp";
 import MicButton from "./MicButton";
 import { transcriptFor, useVoiceInput } from "./useVoiceInput";
 import type { Question, Questionnaire } from "@/data/studyQuestionnaires";
+import WardrobeIcon from "./WardrobeIcon";
 
 type PublicItem =
   | { id: string; kind: "speak"; situation: string; pieces: { ja: string; romaji: string }[] }
@@ -370,7 +371,7 @@ export function TutorialRunner({ api, day, firstCondition, onDone }: { api: AppA
             <li className="flex items-center gap-3 rounded-2xl bg-[var(--accent-soft)] p-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- static wardrobe art */}
               <img src="/img/wardrobe/outfit-pink.webp" alt="" className="h-12 w-12" />
-              <span>Each badge unlocks something for <b>Sakura&apos;s wardrobe</b>. Claim it and she wears it.</span>
+              <span>Each badge unlocks something for <b>Sakura&apos;s wardrobe</b> (12 items to collect). Claim it and she wears it.</span>
             </li>
             <li className="flex items-center gap-3 rounded-2xl bg-[var(--accent-soft)] p-3">
               <span className="text-3xl">🔥</span>
@@ -480,6 +481,42 @@ function MicCheck({ api, onNext }: { api: AppApi; onNext: (r: "ok" | "tried" | "
             My microphone doesn&apos;t work
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Before the day-5 gamification survey: all 12 wardrobe items, the ones the participant unlocked in colour and the
+ * others locked, so they rate the wardrobe knowing that the full app has many more items than they reached in 5 days.
+ */
+export function WardrobePreview() {
+  const [items, setItems] = useState<{ id: string; icon: string; name: string; state: string; badgeTitle: string }[] | null>(null);
+  useEffect(() => {
+    fetch("/api/wardrobe")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setItems(d?.items ?? null))
+      .catch(() => {});
+  }, []);
+  if (!items) return null;
+  const unlocked = items.filter((i) => i.state !== "locked").length;
+  return (
+    <div className="space-y-2 rounded-2xl border-[1.5px] border-[var(--pink)] bg-[var(--accent-soft)] p-3 text-sm">
+      <p className="font-bold">👗 Sakura&apos;s wardrobe in the full app</p>
+      <p>
+        You unlocked <b>{unlocked}</b> of <b>{items.length}</b> items in these five days. In the full app, every badge unlocks a new outfit, hairstyle,
+        background or accessory for Sakura.
+      </p>
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {items.map((i) => (
+          <div key={i.id} className="flex flex-col items-center text-center" title={i.state === "locked" ? `${i.name} · badge: ${i.badgeTitle}` : i.name}>
+            <span className="relative">
+              <WardrobeIcon id={i.id} icon={i.icon} className="h-12 w-12 sm:h-14 sm:w-14" dim={i.state === "locked"} />
+              {i.state === "locked" && <span className="absolute -bottom-0.5 -right-0.5 text-xs">🔒</span>}
+            </span>
+            <span className="mt-0.5 text-[10px] leading-tight">{i.name}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
