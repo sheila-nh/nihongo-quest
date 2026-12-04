@@ -386,6 +386,11 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
     let glance = new THREE.Vector2();
     let nextGlance = 4;
     let glanceUntil = 0;
+    // Idle head moves (like the Perxona idle): now and then a small turn, tilt or nod, held a moment, then back
+    let headCur: [number, number, number] = [0, 0, 0]; // pitch, yaw, roll (eased)
+    let headGoal: [number, number, number] = [0, 0, 0];
+    let nextHeadMove = 3;
+    let headBackAt = 0;
     const pointer = { x: 0, y: 0, at: -10 };
     const onPointer = (e: PointerEvent) => {
       const r = mount.getBoundingClientRect();
@@ -458,7 +463,11 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         nextBlink = 99; // no blinking
         blinkT = -1;
         glanceUntil = 0;
-        nextGlance = Infinity;
+        // pushed ahead every settle frame, so glances and head moves resume (later) when she moves again
+        nextGlance = t + 5;
+        nextHeadMove = t + 4;
+        headGoal = [0, 0, 0];
+        headCur = [0, 0, 0];
       }
       if (vrm) {
         const h = vrm.humanoid;
@@ -478,16 +487,54 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         const sway = Math.sin((t * Math.PI * 2) / SWAY_PERIOD);
         const swayLate = Math.sin((t * Math.PI * 2) / SWAY_PERIOD - 0.6);
         const rot: Motion["bones"] = {
-          hips: [0, sway * 0.02, sway * 0.03],
+          hips: [0, sway * 0.03, sway * 0.045],
           leftUpperArm: [0, 0, -1.25 + Math.sin(t * 1.1) * 0.02],
           rightUpperArm: [0, 0, 1.25 - Math.sin(t * 1.1 + 0.5) * 0.02],
           leftLowerArm: [0, -0.25, 0],
           rightLowerArm: [0, 0.25, 0],
-          spine: [Math.sin(t * 1.6) * 0.015, Math.sin(t * 0.5) * 0.03, Math.sin(t * 0.35) * 0.015 - swayLate * 0.035],
+          spine: [Math.sin(t * 1.6) * 0.015, Math.sin(t * 0.5) * 0.035, Math.sin(t * 0.35) * 0.015 - swayLate * 0.05],
+          // shoulders rise and fall a little with the breath
+          leftShoulder: [0, 0, Math.sin(t * 1.6) * 0.025],
+          rightShoulder: [0, 0, -Math.sin(t * 1.6) * 0.025],
           neck: [Math.sin(t * 0.9) * 0.02 + talkNod, talkTurn, Math.sin(t * 0.6) * 0.015 + swayLate * 0.025],
         };
         const exprAdd: Record<string, number> = {};
         const lookGoal = new THREE.Vector2();
+
+        // Idle head moves: every 4–9 s a small turn / tilt / nod (pitch, yaw, roll in radians), held 1.4–2.6 s, then
+        // back to the front; eased so it flows, and halved while she talks (the talking nods carry the head then)
+        if (t > nextHeadMove) {
+          const MOVES: [number, number, number][] = [
+            [0.03, 0.24, 0.07], [0.03, -0.24, -0.07], // look to one side
+            [0.07, 0.05, 0.18], [0.07, -0.05, -0.18], // tilt the head (curious)
+            [0.13, 0, 0.03], // nod down
+            [-0.07, 0.13, 0.05], [-0.07, -0.13, -0.05], // glance up and aside
+            [0.05, 0.16, -0.1], [0.05, -0.16, 0.1], // turn with a counter-tilt
+          ];
+          const m = MOVES[Math.floor(Math.random() * MOVES.length)];
+          const scale = 0.75 + Math.random() * 0.4; // never twice exactly the same
+          headGoal = [m[0] * scale, m[1] * scale, m[2] * scale];
+          headBackAt = t + 1.2 + Math.random() * 1.2;
+          nextHeadMove = t + 3 + Math.random() * 3;
+        }
+        if (t > headBackAt) headGoal = [0, 0, 0];
+        const headEase = Math.min(1, 1.9 * dt);
+        headCur = [headCur[0] + (headGoal[0] - headCur[0]) * headEase, headCur[1] + (headGoal[1] - headCur[1]) * headEase, headCur[2] + (headGoal[2] - headCur[2]) * headEase];
+        // none for a still Sakura (condition B settles facing straight ahead)
+        const headAmt = stillRef.current ? 0 : 1 - 0.5 * talkAmt;
+        // ...on top of a slow, never-repeating drift (overlapping waves), so the head is never completely still
+        const drift: [number, number, number] = [
+          Math.sin(t * 0.31) * 0.025 + Math.sin(t * 0.17 + 2.1) * 0.015,
+          Math.sin(t * 0.23 + 1.0) * 0.06 + Math.sin(t * 0.41) * 0.03,
+          Math.sin(t * 0.27 + 0.5) * 0.04 + Math.sin(t * 0.13 + 3.0) * 0.025,
+        ];
+        const head: [number, number, number] = [(headCur[0] + drift[0]) * headAmt, (headCur[1] + drift[1]) * headAmt, (headCur[2] + drift[2]) * headAmt];
+        rot.neck![0] += head[0] * 0.5;
+        rot.neck![1] += head[1] * 0.5;
+        rot.neck![2] += head[2] * 0.5;
+        rot.head = [head[0] * 0.5, head[1] * 0.5, head[2] * 0.5];
+        rot.spine![1] += head[1] * 0.2; // the upper body follows a turn a little
+        lookGoal.x += head[1] * 0.6; // eyes lead slightly into the turn
 
         // Idle eyes: follow the mouse for a few seconds after it moves, otherwise glance around now and then
         if (t - pointer.at < 3) {
