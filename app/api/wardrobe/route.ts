@@ -29,11 +29,11 @@ export async function GET() {
   return w ? Response.json(w.dto) : unauthorized();
 }
 
-/** { action: "claim", itemId } — claim (and wear) an unlocked item · { action: "equip", slot, itemId | null } */
+/** { action: "claim", itemId, wear? } — claim an unlocked item (and wear it unless wear: false) · { action: "equip", slot, itemId | null } */
 export async function POST(req: Request) {
   const userId = await currentUserId();
   if (!userId) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { action?: string; itemId?: string | null; slot?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; itemId?: string | null; slot?: string; wear?: boolean };
   const w = await wardrobeFor(userId);
   if (!w) return unauthorized();
   const state = w.state;
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     if (!item) return Response.json({ error: "Unknown item" }, { status: 400 });
     if (!w.unlocked.has(item.badgeId)) return Response.json({ error: "Earn the badge first" }, { status: 403 });
     if (!state.claimed.includes(item.id)) state.claimed.push(item.id);
-    state.equipped[item.slot] = item.id; // wear it straight away
+    if (body.wear !== false) state.equipped[item.slot] = item.id; // wear it straight away unless "Save for later"
   } else if (body.action === "equip") {
     const slot = body.slot as WardrobeSlot;
     if (!(slot in state.equipped)) return Response.json({ error: "Unknown slot" }, { status: 400 });

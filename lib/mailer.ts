@@ -26,3 +26,10 @@ export function codeEmail(name: string, code: string) {
     text: `Hi ${name},\n\nYour confirmation code is: ${code}\n\nType it in the app to continue. The code is valid for 15 minutes.\n\nIf you didn't create an account, you can ignore this email.\n\nNihongo Quest`,
   };
 }
+
+export function resetEmail(name: string, code: string) {
+  return {
+    subject: `Your Nihongo Quest password reset code: ${code}`,
+    text: `Hi ${name},\n\nYour code to set a new password is: ${code}\n\nType it in the app together with your new password. The code is valid for 15 minutes.\n\nIf you didn't ask to reset your password, you can ignore this email: your password stays the same.\n\nNihongo Quest`,
+  };
+}

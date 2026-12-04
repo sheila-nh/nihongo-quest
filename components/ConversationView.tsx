@@ -276,7 +276,7 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
         <span>🧩</span>
         <b className="jp truncate">{conversation.pattern!.title}</b>
         <span className="hidden truncate text-[var(--muted)] xl:inline">{conversation.pattern!.meaning}</span>
-        {progress[`pattern:${conversation.pattern!.slug}`] && <Stars {...progress[`pattern:${conversation.pattern!.slug}`]} className="text-[var(--accent)]" />}
+        {!api.studyActive && progress[`pattern:${conversation.pattern!.slug}`] && <Stars {...progress[`pattern:${conversation.pattern!.slug}`]} className="text-[var(--accent)]" />}
       </span>
       {!api.studyActive && <Seg value={settings.register} onChange={(v) => setSetting("register", v)} options={[["polite", "Polite"], ["casual", "Casual"]]} />}
       {api.studyActive ? (
@@ -367,15 +367,28 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
             ),
           )
         )}
-        {mission?.completed && !loading && (
-          <MissionResult
-            mission={mission}
-            settings={settings}
-            againLabel={isPattern ? "▶ Practise with another situation" : "▶ Play another scenario"}
-            onAgain={() => void startConversation(isPattern ? { patternSlug: conversation!.pattern!.slug } : { scenario: settings.scenario })}
-            onRestart={() => conversation && void startConversation({ restart: conversation.id })}
-          />
-        )}
+        {mission?.completed && !loading &&
+          (api.studyActive ? (
+            // Study: one fixed scenario per pattern, so the plan is linear: back to the study plan for the next task
+            <MissionResult
+              mission={mission}
+              settings={settings}
+              hideStars
+              note="Well done! Next step: go back to your study plan for today's next task."
+              againLabel="Next step → Study plan"
+              onAgain={api.goHome}
+              restartLabel="↻ Practise again"
+              onRestart={() => conversation && void startConversation({ restart: conversation.id })}
+            />
+          ) : (
+            <MissionResult
+              mission={mission}
+              settings={settings}
+              againLabel={isPattern ? "▶ Practise with another situation" : "▶ Play another scenario"}
+              onAgain={() => void startConversation(isPattern ? { patternSlug: conversation!.pattern!.slug } : { scenario: settings.scenario })}
+              onRestart={() => conversation && void startConversation({ restart: conversation.id })}
+            />
+          ))}
         {loading && (
           <div className="flex items-center gap-2">
             <SakuraIcon />
@@ -392,6 +405,7 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
           mission={mission}
           hintLevel={hintLevel}
           settings={settings}
+          hideStars={api.studyActive}
           onRestart={() => conversation && void startConversation({ restart: conversation.id })}
           onChip={(h) => setInput((cur) => (/[A-Za-z.,!?]$/.test(cur.trimEnd()) && /^[A-Za-z]/.test(h) ? `${cur.trimEnd()} ${h}` : cur + h))} />}
 

@@ -10,7 +10,8 @@ type OpenTask = { day: number; key: string; kind: TaskDTO["kind"] };
 
 /**
  * The participant's five-day plan (replaces Home during the study): one short session a day, in order. Each day lists
- * its tasks; "Learn" = the pattern's lesson and one drill round of five, then its conversation scenario.
+ * its tasks; "Learn" = the pattern's lesson and one drill round of ten, then its conversation scenario. A finished
+ * lesson's title opens it again for extra practice (lessons only; tests and questionnaires are answered once).
  * The condition (embodied or still Sakura) is never shown to the participant.
  */
 export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (plan: StudyPlanDTO | null) => void }) {
@@ -20,6 +21,9 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
   const [task, setTask] = useState<OpenTask | null>(null);
   const onPlanRef = useRef(onPlan);
   const greeted = useRef(false);
+  /** The current day's card is centred once per visit to the plan (on day 4 it was below the fold) */
+  const centred = useRef(false);
+  const listRef = useRef<HTMLOListElement>(null);
   const sayRef = useRef(api.say);
   useEffect(() => {
     onPlanRef.current = onPlan;
@@ -44,6 +48,19 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the plan once on mount
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!plan || task) {
+      centred.current = false; // a task view replaced the list: centre again when the list comes back
+      return;
+    }
+    if (centred.current) return;
+    centred.current = true;
+    const el = listRef.current?.querySelector("[data-current]");
+    // Centre it; a started day with all its tasks can be taller than the list area, then its header goes to the top
+    const box = listRef.current?.closest(".overflow-y-auto");
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: box && el.clientHeight > box.clientHeight * 0.8 ? "start" : "center" }), 80);
+  }, [plan, task]);
 
   const start = async (day: number) => {
     setBusy(true);
@@ -96,7 +113,7 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
       <p className="mt-1 text-sm font-semibold text-[var(--accent)]">📅 Please finish all 5 days by {new Date(`${plan.end}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
       {error && <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
-      <ol className="mt-3 space-y-2">
+      <ol ref={listRef} className="mt-3 space-y-2">
         {plan.days.map((d) => (
           <DayCard key={d.day} d={d} current={current?.day === d.day} busy={busy} onStart={() => void start(d.day)} onTask={(t) => setTask({ day: d.day, key: t.key, kind: t.kind })} api={api} />
         ))}
@@ -111,7 +128,7 @@ function DayCard({ d, current, busy, onStart, onTask, api }: { d: DayDTO; curren
   const badge =
     d.status === "done" ? "✓" : d.status === "tomorrow" ? "🌙" : d.status === "locked" ? "🔒" : d.day;
   return (
-    <li className={`rounded-3xl border-[1.5px] p-3 sm:p-4 ${current ? "border-[var(--pink)] bg-gradient-to-br from-[#fff0f5] to-white shadow-sm" : "border-[var(--line)] bg-white/70"}`}>
+    <li data-current={current || undefined} className={`rounded-3xl border-[1.5px] p-3 sm:p-4 ${current ? "border-[var(--pink)] bg-gradient-to-br from-[#fff0f5] to-white shadow-sm" : "border-[var(--line)] bg-white/70"}`}>
       <div className="flex items-center gap-3">
         <span
           className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-sm font-bold ${
@@ -175,17 +192,28 @@ function TaskRow({ n, t, api, active, onTask }: { n: number; t: TaskDTO; api: Ap
                   ? "A few questions about the app"
                   : "Short chat with the researcher";
   const canDo = active && t.available && !t.done && !t.soon;
+  const need = t.drillsNeeded ?? 10;
+  /** Finished lessons (also on earlier days) stay open for extra practice: tap the title */
+  const reopen = t.kind === "learn" && t.done && t.slug ? () => api.openPattern(t.slug!) : null;
   const icon = t.done ? "✅" : t.soon ? "💬" : canDo ? "👉" : "⬜";
   return (
     <li className={`flex flex-wrap items-center gap-2 rounded-2xl bg-white px-3 py-2 text-sm ${!t.done && !canDo && !t.soon ? "opacity-60" : ""}`}>
       <span>{icon}</span>
       <span className="mr-auto min-w-0">
         <span className="font-semibold">
-          {n}. <span className={t.kind === "learn" ? "jp" : ""}>{title}</span>
+          {n}.{" "}
+          {reopen ? (
+            <button onClick={reopen} className="jp text-left font-semibold text-[var(--accent)] underline decoration-dotted underline-offset-2" title="Open this lesson again">
+              {title}
+            </button>
+          ) : (
+            <span className={t.kind === "learn" ? "jp" : ""}>{title}</span>
+          )}
         </span>
+        {reopen && <span className="block text-xs text-[var(--muted)]">Tap the title to practise it again</span>}
         {t.kind === "learn" && !t.done && (
           <span className="block text-xs text-[var(--muted)]">
-            Lesson and questions {t.drills ?? 0}/5 · Conversation {t.scenarioDone ? "✓" : "—"}
+            Lesson and questions {t.drills ?? 0}/{need} · Conversation {t.scenarioDone ? "✓" : "—"}
           </span>
         )}
         {t.kind === "test" && !t.done && (t.answered ?? 0) > 0 && (
@@ -197,7 +225,7 @@ function TaskRow({ n, t, api, active, onTask }: { n: number; t: TaskDTO; api: Ap
       </span>
       {canDo &&
         (t.kind === "learn" && t.slug ? (
-          (t.drills ?? 0) >= 5 && !t.scenarioDone ? (
+          (t.drills ?? 0) >= need && !t.scenarioDone ? (
             <button onClick={() => api.practisePattern(t.slug!)} className="btn btn-pink">
               💬 Conversation
             </button>

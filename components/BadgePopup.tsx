@@ -13,10 +13,11 @@ export const BADGE_ART = new Set(["first-hello", "first-correct", "first-pattern
  * "Badge unlocked!" pop-up with confetti, shown when a badge unlocks during a session. Offers the badge's wardrobe
  * reward for Sakura right away (claiming also puts it on her).
  */
-export default function BadgePopup({ badge, onClose, onClaim }: { badge: BadgeStateDTO; onClose: () => void; onClaim: (itemId: string) => Promise<void> }) {
+export default function BadgePopup({ badge, onClose, onClaim }: { badge: BadgeStateDTO; onClose: () => void; onClaim: (itemId: string, wear: boolean) => Promise<void> }) {
   const reward = WARDROBE.find((i) => i.badgeId === badge.id);
   const [claiming, setClaiming] = useState(false);
-  const [claimed, setClaimed] = useState(false);
+  /** null = not claimed yet · "worn" = claimed and put on · "saved" = claimed, kept in the wardrobe */
+  const [claimed, setClaimed] = useState<null | "worn" | "saved">(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -24,12 +25,12 @@ export default function BadgePopup({ badge, onClose, onClaim }: { badge: BadgeSt
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const claim = async () => {
+  const claim = async (wear: boolean) => {
     if (!reward) return;
     setClaiming(true);
     try {
-      await onClaim(reward.id);
-      setClaimed(true);
+      await onClaim(reward.id, wear);
+      setClaimed(wear ? "worn" : "saved");
     } finally {
       setClaiming(false);
     }
@@ -58,18 +59,26 @@ export default function BadgePopup({ badge, onClose, onClaim }: { badge: BadgeSt
               <p className="flex items-center justify-center gap-2 font-semibold">
                 🎁 New for Sakura: <WardrobeIcon id={reward.id} icon={reward.icon} className="h-10 w-10" /> {reward.name}
               </p>
-              {claimed && <p className="text-xs text-[var(--muted)]">She&apos;s wearing it now ✨ (change it any time in your profile)</p>}
+              {claimed === "worn" && <p className="text-xs text-[var(--muted)]">She&apos;s wearing it now ✨ Change her look any time in <b>👤 My profile → 👗 Sakura&apos;s wardrobe</b> (tap your profile icon, top right).</p>}
+              {claimed === "saved" && <p className="text-xs text-[var(--muted)]">Saved ✓ Put it on any time in <b>👤 My profile → 👗 Sakura&apos;s wardrobe</b> (tap your profile icon, top right).</p>}
+              {!claimed && <p className="text-xs text-[var(--muted)]">Put it on Sakura now, or save it for later. You can find all her items in <b>👤 My profile → 👗 Sakura&apos;s wardrobe</b>.</p>}
             </div>
           )}
-          <div className="mt-4 flex justify-center gap-2">
-            {reward && !claimed && (
-              <button onClick={claim} disabled={claiming} className="btn-primary btn-pink">
-                {claiming ? "…" : `🎁 Claim ${reward.name.toLowerCase()}`}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {reward && !claimed ? (
+              <>
+                <button onClick={() => void claim(true)} disabled={claiming} className="btn-primary btn-pink">
+                  {claiming ? "…" : "👗 Wear it now"}
+                </button>
+                <button onClick={() => void claim(false)} disabled={claiming} className="btn">
+                  Save for later
+                </button>
+              </>
+            ) : (
+              <button onClick={onClose} className="btn-primary btn-pink">
+                Great, thanks!
               </button>
             )}
-            <button onClick={onClose} className={reward && !claimed ? "btn" : "btn-primary btn-pink"}>
-              {reward && !claimed ? "Later" : "やったね！"}
-            </button>
           </div>
         </div>
       </div>

@@ -42,6 +42,7 @@ model User {
   studyAnswers  StudyTestAnswer[]
   studyResponses StudyResponse[]
   studyEvents    StudyEvent[]
+  passwordReset  PasswordReset?
 }
 
 /// Research study enrolment (only for accounts created while STUDY_MODE=on; see lib/study.ts)
@@ -341,4 +342,14 @@ model TtsCache {
   hits       Int      @default(0)
   createdAt  DateTime @default(now())
   lastUsedAt DateTime @default(now())
+}
+
+/// "Forgot password?": a 6-digit code sent by email (stored hashed), one at a time per user
+model PasswordReset {
+  userId    String   @id
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  sentAt    DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

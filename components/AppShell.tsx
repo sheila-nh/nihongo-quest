@@ -193,7 +193,7 @@ export default function AppShell() {
         knownBadges.current = new Set(unlockedNow.map((b) => b.id));
         if (fresh.length) {
           setBadgeQueue((q) => [...q, ...fresh]);
-          setBubble(`🏅 New badge: ${fresh[0].title}! やったね！`);
+          setBubble(`🏅 New badge: ${fresh[0].title}! Well done! 🎉`);
           avatarRef.current?.gesture("cheer");
           avatarRef.current?.setMood("happy");
         } else if (lastClaimable.current !== null && w.claimable > lastClaimable.current) {
@@ -400,8 +400,8 @@ export default function AppShell() {
           key={badgeQueue[0].id}
           badge={badgeQueue[0]}
           onClose={() => setBadgeQueue((q) => q.slice(1))}
-          onClaim={async (itemId) => {
-            await fetch("/api/wardrobe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", itemId }) });
+          onClaim={async (itemId, wear) => {
+            await fetch("/api/wardrobe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim", itemId, wear }) });
             refreshWardrobe();
           }}
         />

@@ -87,4 +87,4 @@ export function conditionOfSet(group: number, set: number): Condition | null {
 }
 
 /** Drill answers needed in a session for a "learn" task (one round) */
-export const LEARN_DRILLS = 5;
+export const LEARN_DRILLS = 10; // one drill round (ROUND in PhrasesView): the pattern's sentences come back in random order

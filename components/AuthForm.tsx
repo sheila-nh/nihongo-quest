@@ -145,6 +145,13 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
             </button>
           </span>
         </label>
+        {mode === "login" && (
+          <p className="-mt-2 text-right text-xs">
+            <Link href="/forgot" className="font-semibold text-[var(--accent)] underline">
+              Forgot password?
+            </Link>
+          </p>
+        )}
         {error && <p className="rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={busy} className="btn-primary w-full">
           {busy ? "…" : mode === "login" ? "Sign in" : "Create account"}

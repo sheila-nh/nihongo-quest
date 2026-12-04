@@ -34,8 +34,8 @@ function Jp({ r, raw, settings, strong }: { r?: Rendered; raw: string; settings:
 }
 
 /** Seconds without an answer before the word chips / the example sentence appear */
-export const HINT_CHIPS_AFTER = 10;
-export const HINT_EXAMPLE_AFTER = 25;
+export const HINT_CHIPS_AFTER = 9;
+export const HINT_EXAMPLE_AFTER = 19;
 
 function Dots({ mission }: { mission: MissionDTO }) {
   return (
@@ -66,6 +66,7 @@ export function MissionCard({
   settings,
   onChip,
   onRestart,
+  hideStars = false,
 }: {
   mission: MissionDTO;
   hintLevel: number;
@@ -73,6 +74,8 @@ export function MissionCard({
   onChip: (text: string) => void;
   /** Start this same scenario again from step 1 */
   onRestart?: () => void;
+  /** Study mode: one fixed scenario per pattern, so no "1/3" stars */
+  hideStars?: boolean;
 }) {
   const step = mission.step;
   if (!step) return null;
@@ -89,7 +92,7 @@ export function MissionCard({
               ↻<span className="hidden sm:inline"> Restart</span>
             </button>
           )}
-          <Stars {...mission.stars} className="text-[var(--accent)]" />
+          {!hideStars && <Stars {...mission.stars} className="text-[var(--accent)]" />}
         </span>
       </div>
       {mission.stepIndex === 0 && <p className={`mt-1 text-xs text-[var(--muted)] ${hintLevel >= 2 ? "hidden sm:block" : ""}`}>{mission.scene}</p>}
@@ -130,6 +133,9 @@ export function MissionResult({
   againLabel,
   onRestart,
   settings,
+  hideStars = false,
+  note,
+  restartLabel = "↻ Play this one again",
 }: {
   mission: MissionDTO;
   onAgain: () => void;
@@ -137,6 +143,11 @@ export function MissionResult({
   /** Play this same scenario again */
   onRestart?: () => void;
   settings: ScriptSettings;
+  /** Study mode: one fixed scenario per pattern, so no "1/3" stars */
+  hideStars?: boolean;
+  /** Line above the buttons (study mode: what comes next) */
+  note?: string;
+  restartLabel?: string;
 }) {
   const steps = mission.summary ?? [];
   return (
@@ -145,7 +156,13 @@ export function MissionResult({
         <p className="text-3xl">🎉</p>
         <p className="jp text-xl font-extrabold text-[var(--accent)]">できました！</p>
         <p className="text-sm text-[var(--muted)]">
-          “{mission.title}” complete · <Stars {...mission.stars} className="text-base text-[var(--accent)]" /> {mission.stars.done}/{mission.stars.total}
+          “{mission.title}” complete
+          {!hideStars && (
+            <>
+              {" "}
+              · <Stars {...mission.stars} className="text-base text-[var(--accent)]" /> {mission.stars.done}/{mission.stars.total}
+            </>
+          )}
         </p>
       </div>
       <ol className="mt-3 space-y-2 text-sm">
@@ -171,10 +188,11 @@ export function MissionResult({
           </li>
         ))}
       </ol>
+      {note && <p className="mt-3 text-center text-sm text-[var(--muted)]">{note}</p>}
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         {onRestart && (
           <button onClick={onRestart} className="btn">
-            ↻ Play this one again
+            {restartLabel}
           </button>
         )}
         <button onClick={onAgain} className="btn-primary btn-pink">

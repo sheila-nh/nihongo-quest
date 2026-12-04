@@ -210,6 +210,8 @@ function PatternView({
   const reg = settings.register;
   const phone = isPhone();
   const [p, setP] = useState<PatternDetail | null>(null);
+  /** The drill's results card is showing (the practise card below would repeat its button) */
+  const [roundDone, setRoundDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Lesson: sections appear one by one while Sakura explains them
   const [revealed, setRevealed] = useState(Infinity);
@@ -275,6 +277,8 @@ function PatternView({
     setPlaying(false);
     setCurrent(null);
     api.say("Your turn! Tap 🎤 and say the phrase (or type it) ✨");
+    // Bring the whole "Your turn" card into view (it fills in after its fetch)
+    setTimeout(() => scrollRef.current?.querySelector('[data-section="drill"]')?.scrollIntoView({ behavior: "smooth", block: "end" }), 700);
   };
 
   useEffect(() => {
@@ -301,6 +305,8 @@ function PatternView({
     if (!current) return;
     const el = scrollRef.current?.querySelector(`[data-section="${current}"]`);
     setTimeout(() => el?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    // "Your turn": the drill card fills in after its fetch, so scroll again once it has its full height
+    if (current === "drill") setTimeout(() => el?.scrollIntoView({ behavior: "smooth", block: "end" }), 700);
   }, [current]);
 
   if (error) return <p className="p-4 text-sm text-red-500">{error}</p>;
@@ -443,14 +449,17 @@ function PatternView({
 
         {shown("drill") && (
           <div data-section="drill" className={`space-y-5 rounded-2xl ${focus("drill")}`}>
-            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} next={next} />
+            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} next={next} onRoundDone={setRoundDone} />
 
+            {/* Hidden while the round's results card shows the same button, and during the study (the card and the plan lead there) */}
+            {!roundDone && !api.studyActive && (
             <section className="flex flex-col items-center gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--sky)] bg-[var(--sky-soft)]/60 p-5 text-center">
               <p className="text-sm text-[var(--muted)]">Ready to use it for real? Sakura will set up situations from daily life in Japan.</p>
               <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
                 💬 Practise in a conversation
               </button>
             </section>
+            )}
           </div>
         )}
       </div>
@@ -520,7 +529,7 @@ function ShadowExample({ api, target }: { api: AppApi; target: string }) {
 /** Items already shown this round, per pattern — kept for the browser session so leaving and coming back continues the round */
 const seenKey = (slug: string) => `drill-seen:${slug}`;
 /** Questions per drill round */
-const ROUND = 5;
+const ROUND = 10; // = LEARN_DRILLS in the study; a pattern's drill sentences come back in random order
 function readSeen(slug: string): string[] {
   try {
     const v = JSON.parse(sessionStorage.getItem(seenKey(slug)) ?? "[]");
@@ -544,9 +553,11 @@ function Drill({
   templates,
   onProgress,
   next,
+  onRoundDone,
 }: {
   slug: string;
   api: AppApi;
+  onRoundDone?: (done: boolean) => void;
   initialCorrect: number;
   /** Polite and casual templates: their fixed parts (をください…) help speech recognition hear the ending */
   templates: string[];
@@ -574,6 +585,21 @@ function Drill({
   /** Every question starts with the mic; "⌨️ Type this one" switches this question to typing ("🎤 Say it instead" back) */
   const [typeThis, setTypeThis] = useState(false);
   const speakMode = !typeThis;
+  /** The drill card: scrolled fully into view when a new question, the feedback, the explanation or the results appear */
+  const cardRef = useRef<HTMLElement>(null);
+  const shownItems = useRef(0);
+  const reveal = (block: ScrollLogicalPosition) => setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block }), 80);
+  useEffect(() => {
+    // Not on the first question when the page opens (the lesson stays at the top); the walkthrough scrolls to it itself
+    if (drill && shownItems.current++ > 0) reveal("nearest");
+  }, [drill?.item]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the question changes
+  useEffect(() => {
+    if (result || explanation || summary) reveal("end");
+  }, [result, explanation, summary]);
+  useEffect(() => {
+    // Switching between typing and the mic changes the card's height
+    if (shownItems.current > 0 && !result) reveal("nearest");
+  }, [typeThis]); // eslint-disable-line react-hooks/exhaustive-deps -- only on the switch
 
   const load = (exclude?: string) => {
     const seen = readSeen(slug);
@@ -649,7 +675,9 @@ function Drill({
       .flatMap((t) => t.split(/\{\w+\}/))
       .map((x) => x.trim())
       .filter(Boolean);
-    const prompt = [...new Set([...given, ...fixed])].join(" ");
+    // Skip fragments inside another part (casual で next to polite でください): Whisper echoed such lists back
+    const parts = [...new Set([...given, ...fixed])];
+    const prompt = parts.filter((x) => !parts.some((o) => o !== x && o.includes(x))).join(" ");
     const r = await voice.record({ prompt });
     if (!r) return;
     setAnswer(transcriptFor(r, api.settings)); // shown in the learner's script; checked as recognised
@@ -714,15 +742,23 @@ function Drill({
     if (!roundDone) return void load(drill.item);
     api.stopSpeaking();
     setSummary(true);
+    onRoundDone?.(true);
     const perfect = roundScore === ROUND;
     api.setMood("happy");
     api.gesture(perfect ? "cheer" : roundScore >= 3 ? "clap" : "nod");
     api.say(
-      perfect
-        ? `パーフェクト！ ${ROUND}/${ROUND} — amazing! 🎉`
-        : roundScore >= 3
-          ? `いいね！ ${roundScore}/${ROUND}. One more round makes it stick ✨`
-          : `${roundScore}/${ROUND} — that's how we learn! Let's try another round 🌸`,
+      api.studyActive
+        ? // Study: the next step is the conversation (repeating the round is optional)
+          perfect
+          ? `パーフェクト！ ${ROUND}/${ROUND} — now let's use it in a conversation 💬`
+          : roundScore >= 3
+            ? `いいね！ ${roundScore}/${ROUND}. Now let's use it in a conversation 💬`
+            : `${roundScore}/${ROUND} — that's how we learn! Let's practise it in a conversation 💬`
+        : perfect
+          ? `パーフェクト！ ${ROUND}/${ROUND} — amazing! 🎉`
+          : roundScore >= 3
+            ? `いいね！ ${roundScore}/${ROUND}. One more round makes it stick ✨`
+            : `${roundScore}/${ROUND} — that's how we learn! Let's try another round 🌸`,
     );
     if (perfect || learnedThisRound) setConfetti((n) => n + 1);
   };
@@ -730,11 +766,12 @@ function Drill({
   const anotherRound = () => {
     setRound([]);
     setSummary(false);
+    onRoundDone?.(false);
     void load(drill?.item);
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5">
+    <section ref={cardRef} className="space-y-3 rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5">
       <div className="flex items-center">
         <h2 className="font-bold">{speakMode ? "🎤 Your turn" : "✍️ Your turn"}</h2>
         <span className="ml-auto flex items-center gap-3 text-xs text-[var(--muted)]">
@@ -749,10 +786,13 @@ function Drill({
               />
             ))}
           </span>
-          <span className="flex items-center gap-1.5" title={`${LEARNED_AT} correct answers in total = learned`}>
-            {correct >= LEARNED_AT ? "⭐ Learned" : `${correct}/${LEARNED_AT}`}
-            {correct < LEARNED_AT && <Progress correct={correct} />}
-          </span>
+          {/* "Learned" = LEARNED_AT correct answers in total (road map ⭐). Not used in the study, where it looked like a
+              second round counter next to the round dots */}
+          {!api.studyActive && (
+            <span className="flex items-center gap-1.5" title={`${LEARNED_AT} correct answers in total = pattern learned ⭐`}>
+              {correct >= LEARNED_AT ? "⭐ Learned" : `⭐ ${correct}/${LEARNED_AT} to learn`}
+            </span>
+          )}
         </span>
       </div>
       {error && <p className="text-sm text-red-500">{error}</p>}
@@ -764,7 +804,7 @@ function Drill({
           <p className="text-sm font-semibold">
             {roundScore} / {ROUND} correct
           </p>
-          {learnedThisRound && <p className="text-sm font-bold text-[var(--accent)]">⭐ Pattern learned!</p>}
+          {learnedThisRound && !api.studyActive && <p className="text-sm font-bold text-[var(--accent)]">⭐ Pattern learned!</p>}
           <ol className="mx-auto max-w-sm space-y-1.5 text-left">
             {round.map((r, i) => (
               <li key={i} className="flex items-start gap-2 text-sm">
@@ -773,9 +813,24 @@ function Drill({
               </li>
             ))}
           </ol>
+          {api.studyActive ? (
+            // Study: one clear next step (the conversation is part of today's learn task), plus an optional extra round
+            <div className="space-y-2 pt-1">
+              <p className="text-sm">Next step: use it in a short conversation with Sakura (part of today&apos;s plan).</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
+                  💬 Practise in a conversation
+                </button>
+                {/* Extra rounds are voluntary practice (always offered) */}
+                <button onClick={anotherRound} className="btn">
+                  🔁 Repeat again
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <button onClick={anotherRound} className="btn-primary">
-              🔁 Another round
+              🔁 Repeat again
             </button>
             <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
               💬 Practise in a conversation
@@ -786,9 +841,10 @@ function Drill({
               </button>
             )}
             <button onClick={api.goHome} className="btn">
-              {api.studyActive ? "📅 Study plan" : "🗺️ Road map"}
+              🗺️ Road map
             </button>
           </div>
+          )}
         </div>
       )}
       {drill && !summary && (

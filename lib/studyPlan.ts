@@ -31,6 +31,8 @@ export type TaskDTO = {
   soon: boolean;
   /** learn tasks: drill answers this session (of LEARN_DRILLS) and whether the fixed scenario was completed */
   drills?: number;
+  /** learn tasks: drill answers needed (LEARN_DRILLS) */
+  drillsNeeded?: number;
   scenarioDone?: boolean;
   /** test tasks: items answered / total */
   answered?: number;
@@ -52,6 +54,17 @@ type Participant = { userId: string; site: string; group: number | null; eligibl
 async function participant(userId: string): Promise<(Participant & { group: number }) | null> {
   const p = await prisma.studyParticipant.findUnique({ where: { userId } });
   return p && p.eligible && p.group ? { ...p, group: p.group } : null;
+}
+
+/**
+ * Researcher preview: accounts listed in STUDY_PREVIEW_EMAILS (comma-separated, set only in a local/test .env) can
+ * start every day at once (no "opens tomorrow" / "finish the previous day first"). Task order inside a day stays.
+ */
+export async function studyPreview(userId: string): Promise<boolean> {
+  const list = (process.env.STUDY_PREVIEW_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) return false;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+  return !!u && list.includes(u.email.toLowerCase());
 }
 
 /** Is this user an eligible participant who hasn't finished day 5? (study limits apply) */
@@ -120,6 +133,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
   const sessions = await prisma.studySession.findMany({ where: { userId }, orderBy: { day: "asc" } });
   const titles = new Map((await prisma.pattern.findMany({ where: { slug: { in: Object.values(STUDY_SETS).flat() } }, select: { slug: true, title: true } })).map((x) => [x.slug, x.title]));
   const today = localDate(p.site);
+  const preview = await studyPreview(userId);
   const days: DayDTO[] = [];
   let prevDone: Date | null | undefined = undefined; // undefined = day 1 (nothing before it)
   for (let day = 1; day <= STUDY_DAYS; day++) {
@@ -142,7 +156,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
     let status: DayDTO["status"];
     if (completedAt) status = "done";
     else if (s) status = "started";
-    else if (prevDone === undefined) status = "open";
+    else if (prevDone === undefined || preview) status = "open";
     else if (!prevDone) status = "locked";
     else status = localDate(p.site, prevDone) < today ? "open" : "tomorrow";
     let earlierDone = true;
@@ -155,7 +169,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
         done: !!done[t.key],
         soon: !IMPLEMENTED_KINDS.has(t.kind),
         available: earlierDone,
-        ...(t.kind === "learn" ? { drills: detail[t.key]?.drills ?? (done[t.key] ? LEARN_DRILLS : 0), scenarioDone: detail[t.key]?.scenarioDone ?? !!done[t.key] } : {}),
+        ...(t.kind === "learn" ? { drillsNeeded: LEARN_DRILLS, drills: detail[t.key]?.drills ?? (done[t.key] ? LEARN_DRILLS : 0), scenarioDone: detail[t.key]?.scenarioDone ?? !!done[t.key] } : {}),
         ...(t.kind === "test" ? { answered: detail[t.key]?.answered ?? 0, total: detail[t.key]?.total ?? 0 } : {}),
       };
       if (IMPLEMENTED_KINDS.has(t.kind) && !done[t.key]) earlierDone = false;

@@ -39,7 +39,9 @@ function keyterms(hint?: string): string[] {
     .split(/\s+/)
     .map((w) => w.trim())
     .filter((w) => w && w.length <= 40);
-  return [...new Set(words)].slice(0, 50);
+  // Drop fragments already inside another term (で next to でください): Whisper copied such lists word for word
+  const unique = [...new Set(words)];
+  return unique.filter((w) => !unique.some((o) => o !== w && o.includes(w))).slice(0, 50);
 }
 
 async function elevenLabsSTT(audio: Buffer, mime: string, hint?: string): Promise<string> {
@@ -68,6 +70,14 @@ async function elevenLabsSTT(audio: Buffer, mime: string, hint?: string): Promis
  */
 const GROQ_STT_MODEL = process.env.GROQ_STT_MODEL || "whisper-large-v3";
 
+/** Whisper sometimes returns its prompt instead of the speech: the same words, in order, split by 、 (4 Dec 2026:
+ * 入らない、でください、で for a spoken 入らないでください) */
+function echoesPrompt(text: string, words: string[]): boolean {
+  if (words.length < 2) return false;
+  const parts = text.split(/[、,，]\s*/).map((p) => p.replace(/[。.！？!?\s]/g, "")).filter(Boolean);
+  return parts.length === words.length && parts.every((p, i) => p === words[i]);
+}
+
 async function groqSTT(audio: Buffer, mime: string, hint?: string, model = GROQ_STT_MODEL): Promise<string> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("Set GROQ_API_KEY");
@@ -93,6 +103,8 @@ async function groqSTT(audio: Buffer, mime: string, hint?: string, model = GROQ_
     }
     if (!res.ok) throw new Error(`Groq STT ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const text = (((await res.json()) as { text?: string }).text ?? "").replace(/\s+/g, " ").trim();
+    // The prompt came back instead of the speech: ask once more without a hint
+    if (echoesPrompt(text, words)) return groqSTT(audio, mime, undefined, model);
     return HALLUCINATIONS.some((h) => h.test(text)) ? "" : text;
   }
 }
