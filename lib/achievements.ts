@@ -96,12 +96,13 @@ async function isStudyAccount(userId: string): Promise<boolean> {
 }
 
 /**
- * Study accounts: First pattern after one drill round of a pattern (5 answers, right or wrong), Chatterbox at 20
+ * Study accounts: First pattern after a drill round (5 answers, right or wrong) on 3 patterns, so on day 2 (day 1 has
+ * two patterns), Chatterbox at 20
  * messages (8 scenarios × at least 3 answers) and Hard worker at 40 drill answers (8 patterns × one round of 5), so
  * every participant reaches First hello, First correct, First pattern, 3-day streak, Chatterbox and Hard worker (six
  * badges, six wardrobe items) within the study.
  */
-const STUDY_TARGETS = { chatterbox: 20, hardWorker: 40 };
+const STUDY_TARGETS = { firstPattern: 3, chatterbox: 20, hardWorker: 40 };
 
 function badgesFor(s: ProfileStats, study = false, patternsPractised = 0): Badge[] {
   const chatter = study ? STUDY_TARGETS.chatterbox : 50;
@@ -121,7 +122,7 @@ function badgesFor(s: ProfileStats, study = false, patternsPractised = 0): Badge
     b("first-hello", "👋", "First hello", "はじめまして", "Send your first message to Sakura", s.messagesSent, 1),
     b("first-correct", "⭕", "First correct", "せいかい", "Get a drill answer right", s.drillCorrect, 1),
     study
-      ? b("first-pattern", "🌱", "First pattern", "はじめの一歩", "Finish a drill round of your first pattern", patternsPractised, 1)
+      ? b("first-pattern", "🌱", "First pattern", "はじめの一歩", `Finish a drill round on ${STUDY_TARGETS.firstPattern} patterns`, patternsPractised, STUDY_TARGETS.firstPattern)
       : b("first-pattern", "🌱", "First pattern", "はじめの一歩", "Learn your first Yasashii Phrase pattern", s.patternsLearned, 1),
     b("starter-clear", "🎌", "Starter clear", "スタート", "Learn every Level 0 pattern", level0?.learned ?? 0, level0?.total ?? 1),
     b("phrase-bloom", "🌸", "Phrase bloom", "さくら満開", "Learn 10 patterns", s.patternsLearned, 10),
