@@ -11,8 +11,10 @@ export async function GET() {
   if (!userId) return unauthorized();
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return unauthorized();
-  // Study accounts follow AVATAR_ENGINE too (condition A = Perxona); condition B switches to the still local Sakura in AppShell
-  const engine = AVATAR_ENGINE;
+  // Study accounts always use our own three.js Sakura (loads much faster than the Perxona presenter), in both
+  // conditions: A = moving, B = still, same model and camera. Everyone else follows AVATAR_ENGINE (demo = Perxona).
+  const studyAccount = !!(await prisma.studyParticipant.findUnique({ where: { userId }, select: { userId: true } }));
+  const engine = studyAccount ? "local" : AVATAR_ENGINE;
   // Out of Perxona credits (or paused): no presenter config, so the browser never loads Perxona
   const perxonaPaused = engine === "perxona" ? await perxonaPause() : null;
   return Response.json({
