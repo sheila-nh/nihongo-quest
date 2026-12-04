@@ -47,6 +47,10 @@ export default function AppShell() {
   /** The study status is known (until then Home shows nothing, so study participants never see the normal road map and its tips) */
   const [studyChecked, setStudyChecked] = useState(false);
   const studyActiveRef = useRef(false);
+  const stillOverrideRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    stillOverrideRef.current = stillOverride;
+  }, [stillOverride]);
   useEffect(() => {
     studyActiveRef.current = studyActive;
   }, [studyActive]);
@@ -246,7 +250,8 @@ export default function AppShell() {
   const onPoke = useCallback(
     (region: PokeRegion) => {
       // Study participants: every tap is logged with the day and condition (behavioural sign of a social response)
-      if (studyActiveRef.current) void fetch("/api/study/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "tap", region }) }).catch(() => {});
+      // (not during the day-1 tutorial, where both versions of Sakura are shown and the day's condition doesn't apply)
+      if (studyActiveRef.current && stillOverrideRef.current === null) void fetch("/api/study/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "tap", region }) }).catch(() => {});
       // The local avatar or the Perxona presenter: both play gestures, moods and report when they're busy
       const av = avatarRef.current ?? perxonaRef.current;
       const now = Date.now();
@@ -406,8 +411,9 @@ export default function AppShell() {
         <Logo onClick={() => setTab("home")} />
         <nav className="flex min-w-0 flex-1 items-stretch">
           <HeaderTab
-            active={tab === "chat" || tab === "phrases"}
-            onClick={() => setTab(tab === "chat" || tab === "phrases" ? tab : "phrases")}
+            // During the study, Learn = the five-day plan (Yasashii Phrase and Conversation open after day 5)
+            active={tab === "chat" || tab === "phrases" || (studyActive && tab === "home")}
+            onClick={() => setTab(studyActive ? "home" : tab === "chat" || tab === "phrases" ? tab : "phrases")}
             icon="/img/icon-learn.png"
             label="Learn"
           />
@@ -443,7 +449,7 @@ export default function AppShell() {
       {/* ── Mode bar ── */}
       <div className={`items-center gap-1.5 px-3 pt-2 sm:flex sm:flex-wrap sm:gap-3 sm:px-5 sm:pt-2 ${learning ? "flex" : "hidden"}`}>
         {/* Yasashii Phrase is the main feature, so it comes first */}
-        <ModeButton active={tab === "phrases"} onClick={() => setTab("phrases")} img="/img/mode-phrase" label="Yasashii Phrase" tint="pink" phoneHidden={!learning} />
+        {!studyActive && <ModeButton active={tab === "phrases"} onClick={() => setTab("phrases")} img="/img/mode-phrase" label="Yasashii Phrase" tint="pink" phoneHidden={!learning} />}
         {!studyActive && <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />}
         {/* Views portal their own controls (topic picker, progress…) in here */}
         <div ref={setToolbarEl} className="flex min-w-0 flex-1 basis-0 items-center gap-2 empty:hidden sm:flex-wrap" />

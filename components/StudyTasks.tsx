@@ -380,8 +380,13 @@ export function TutorialRunner({ api, day, firstCondition, onDone }: { api: AppA
               <span className="text-3xl">📅</span>
               <span>Your <b>study plan</b> shows today&apos;s steps. One short session a day (15–25 minutes).</span>
             </li>
+            <li className="flex items-center gap-3 rounded-2xl bg-[var(--accent-soft)] p-3 sm:col-span-2">
+              <span className="text-3xl">👆</span>
+              <span>
+                <b>Tap Sakura</b> (her head, face, hands…) whenever you like: she reacts to you!
+              </span>
+            </li>
           </ul>
-          <p className="text-xs text-[var(--muted)]">You can also tap Sakura. 😉</p>
           <button onClick={() => void finish()} disabled={busy} className="btn-primary btn-pink w-full">
             {busy ? "…" : "I'm ready!"}
           </button>

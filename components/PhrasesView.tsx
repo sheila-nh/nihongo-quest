@@ -47,7 +47,8 @@ export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppAp
   const levels = [...new Set((list ?? []).map((p) => p.level))];
   const learned = (list ?? []).filter((p) => p.correct >= LEARNED_AT).length;
 
-  const toolbar = list && (
+  // During the study the pattern dropdown is hidden: the five-day plan is the only way in
+  const toolbar = list && !api.studyActive && (
     <>
       <label className="card flex h-10 min-w-0 flex-1 basis-0 items-center gap-1 !rounded-xl pl-3 pr-1 text-sm sm:h-12 sm:flex-none sm:basis-auto sm:text-base">
         <span className="hidden text-[var(--muted)] sm:inline">Pattern:</span>
@@ -322,8 +323,8 @@ function PatternView({
                 Sakura's stage (right side; the walkthrough pill takes the Explain spot while it plays), and
                 each question offers both speaking and typing */}
             {/* Back as a slim breadcrumb at the top left: where people expect it, about one line of text */}
-            <button onClick={onBack} className="-mt-1 flex items-center gap-1 text-xs font-bold text-[var(--muted)] hover:text-[var(--accent)]">
-              ← All patterns
+            <button onClick={api.studyActive ? api.goHome : onBack} className="-mt-1 flex items-center gap-1 text-xs font-bold text-[var(--muted)] hover:text-[var(--accent)]">
+              {api.studyActive ? "← Study plan" : "← All patterns"}
             </button>
             {api.stageTopEl &&
               createPortal(
@@ -346,8 +347,8 @@ function PatternView({
           </>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={onBack} className="btn">
-              ← All patterns
+            <button onClick={api.studyActive ? api.goHome : onBack} className="btn">
+              {api.studyActive ? "← Study plan" : "← All patterns"}
             </button>
             <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-xs font-bold">
               Level {p.level} · {LEVEL_NAMES[p.level]?.name}
@@ -779,13 +780,13 @@ function Drill({
             <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
               💬 Practise in a conversation
             </button>
-            {next && (
+            {next && !api.studyActive && (
               <button onClick={next.onOpen} className="btn">
                 ▶ Next pattern: <span className="jp">{next.title}</span>
               </button>
             )}
             <button onClick={api.goHome} className="btn">
-              🗺️ Road map
+              {api.studyActive ? "📅 Study plan" : "🗺️ Road map"}
             </button>
           </div>
         </div>
