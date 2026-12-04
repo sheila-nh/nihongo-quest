@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { BadgeStateDTO } from "@/lib/wardrobe";
 import { WARDROBE } from "@/lib/wardrobe";
 import Confetti from "./Confetti";
+import WardrobeIcon from "./WardrobeIcon";
 
 /** Badges with artwork in public/img/badges/<id>.webp (the rest show their emoji) */
 export const BADGE_ART = new Set(["first-hello", "first-correct", "first-pattern", "starter-clear", "phrase-bloom", "hard-worker", "chatterbox", "explorer", "collector", "streak-3", "streak-7", "master"]);
@@ -54,8 +55,8 @@ export default function BadgePopup({ badge, onClose, onClaim }: { badge: BadgeSt
           <p className="mt-1 text-sm text-[var(--muted)]">{badge.desc}</p>
           {reward && (
             <div className="mt-3 rounded-2xl border-[1.5px] border-dashed border-[var(--pink)] bg-white/80 px-3 py-2 text-sm">
-              <p className="font-semibold">
-                🎁 New for Sakura: {reward.icon} {reward.name}
+              <p className="flex items-center justify-center gap-2 font-semibold">
+                🎁 New for Sakura: <WardrobeIcon id={reward.id} icon={reward.icon} className="h-10 w-10" /> {reward.name}
               </p>
               {claimed && <p className="text-xs text-[var(--muted)]">She&apos;s wearing it now ✨ (change it any time in your profile)</p>}
             </div>

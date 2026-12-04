@@ -194,6 +194,34 @@ export async function toRuby(text: string): Promise<RubySegment[]> {
   return (await analyze(text)).map(({ text, reading }) => (reading ? { text, reading } : { text }));
 }
 
+/**
+ * Text for voice engines that get all-kana input (ElevenLabs): kanji replaced by our readings (the same ones the
+ * furigana shows), and the particles は / へ written as they are pronounced (わ / え), because in a kana-only sentence
+ * the engine can't tell the particle from は in はい or はな and says "ha". を already sounds right.
+ */
+export async function toSpeakableKana(text: string): Promise<string> {
+  await getKuroshiro();
+  const segs = await analyze(text);
+  const original = segs.map((s) => s.text).join("");
+  // Same-length stand-in so "noun + はいりません" parses as は要りません (particle は), as in toRomaji
+  const parseText = original.replace(/(?<=[^\s、。！？!?])はいり(ません|ます)/g, "は要り$1").replace(/(?<=[^\s、。！？!?])はいらない/g, "は要らない");
+  const tokens = (await analyzer!.parse(parseText)) as Token[];
+  const particleAt = new Map<number, string>();
+  let pos = 0;
+  for (const t of tokens) {
+    if (t.pos === "助詞" && (t.surface_form === "は" || t.surface_form === "へ")) particleAt.set(pos, t.surface_form === "は" ? "わ" : "え");
+    pos += t.surface_form.length;
+  }
+  let out = "";
+  let at = 0;
+  for (const s of segs) {
+    if (s.reading) out += s.reading;
+    else for (let i = 0; i < s.text.length; i++) out += particleAt.get(at + i) ?? s.text[i];
+    at += s.text.length;
+  }
+  return out;
+}
+
 type Token = { surface_form: string; pos: string; pos_detail_1: string; basic_form?: string; reading?: string };
 
 const PUNCT_ROMAJI: Record<string, string> = { "。": ".", "．": ".", "、": ",", "，": ",", "！": "!", "？": "?", "!": "!", "?": "?" };

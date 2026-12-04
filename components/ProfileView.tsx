@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Seg } from "./AppShell";
 import UserAvatar from "./UserAvatar";
+import WardrobeIcon from "./WardrobeIcon";
 import type { AppApi } from "./useApp";
 import { AVATARS, GENDERS, avatarUrl, type Gender } from "@/lib/avatars";
 import type { Badge, ProfileDTO } from "@/lib/profileTypes";
@@ -308,8 +309,8 @@ function BadgeCard({ b, reward }: { b: Badge; reward?: (typeof WARDROBE)[number]
       <span className="jp text-[11px] text-[var(--accent)]">{b.jp}</span>
       <span className="text-[11px] leading-snug text-[var(--muted)]">{b.desc}</span>
       {reward && (
-        <span className="text-[10px] font-semibold text-[var(--accent)]" title="Wardrobe reward for Sakura">
-          🎁 {reward.icon} {reward.name}
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--accent)]" title="Wardrobe reward for Sakura">
+          🎁 <WardrobeIcon id={reward.id} icon={reward.icon} className="h-5 w-5" /> {reward.name}
         </span>
       )}
       {b.unlocked ? (
@@ -427,7 +428,9 @@ function Wardrobe({ api }: { api: AppApi }) {
                     : "border-[var(--line)] bg-white"
               }`}
             >
-              <span className={`text-3xl ${item.state === "locked" ? "opacity-35 grayscale" : ""}`}>{item.icon}</span>
+              <span className="text-3xl">
+                <WardrobeIcon id={item.id} icon={item.icon} className="h-16 w-16 sm:h-20 sm:w-20" dim={item.state === "locked"} />
+              </span>
               <span className="text-sm font-bold leading-tight">{item.name}</span>
               <span className="jp text-[11px] text-[var(--accent)]">{item.jp}</span>
               {item.state === "locked" && <span className="text-[10px] text-[var(--muted)]">🔒 Badge: {item.badgeTitle}</span>}

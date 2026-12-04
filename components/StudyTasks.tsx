@@ -356,7 +356,8 @@ export function TutorialRunner({ api, day, firstCondition, onDone }: { api: AppA
               <span><b>Badges</b> pop up when you reach a goal, like your first correct answer.</span>
             </li>
             <li className="flex items-center gap-3 rounded-2xl bg-[var(--accent-soft)] p-3">
-              <span className="text-3xl">👗</span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- static wardrobe art */}
+              <img src="/img/wardrobe/outfit-pink.webp" alt="" className="h-12 w-12" />
               <span>Each badge unlocks something for <b>Sakura&apos;s wardrobe</b>. Claim it and she wears it.</span>
             </li>
             <li className="flex items-center gap-3 rounded-2xl bg-[var(--accent-soft)] p-3">

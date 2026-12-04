@@ -190,12 +190,13 @@ async function elevenLabsTTS(text: string, slow: boolean, lang: SpeechLang): Pro
 /**
  * ElevenLabs guesses kanji readings itself and sometimes gets them wrong (袋 was heard back as 礼). Japanese text is
  * sent with kanji replaced by our kuromoji readings (the same ones the furigana shows, incl. READING_FIXES), so the
- * voice always says what the screen says. Kana and katakana stay as written.
+ * voice always says what the screen says. Kana and katakana stay as written, except the particles は/へ, sent as わ/え
+ * (in all-kana text ElevenLabs read 〜はありますか as "ha arimasu ka").
  */
 async function speakableJapanese(text: string): Promise<string> {
   try {
-    const { toRuby } = await import("./japanese");
-    return (await toRuby(text)).map((s) => s.reading ?? s.text).join("");
+    const { toSpeakableKana } = await import("./japanese");
+    return await toSpeakableKana(text);
   } catch {
     return text;
   }
