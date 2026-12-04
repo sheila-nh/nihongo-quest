@@ -10,6 +10,7 @@ import ConversationView from "./ConversationView";
 import PhrasesView from "./PhrasesView";
 import HomeView from "./HomeView";
 import StudyPlanView from "./StudyPlanView";
+import StudyDone, { StudyDoneBanner } from "./StudyDone";
 import type { StudyPlanDTO } from "@/lib/studyPlan";
 import BadgePopup from "./BadgePopup";
 import type { BadgeStateDTO } from "@/lib/wardrobe";
@@ -54,8 +55,19 @@ export default function AppShell() {
   useEffect(() => {
     studyActiveRef.current = studyActive;
   }, [studyActive]);
+  // Finished participants see a completion screen once (what happens next; further learning is optional), then a banner on Home
+  const [studyFinished, setStudyFinished] = useState(false);
+  const [studyDoneOpen, setStudyDoneOpen] = useState(false);
   const applyStudyPlan = useCallback((plan: StudyPlanDTO | null) => {
     setStudyActive(!!plan?.active);
+    setStudyFinished(!!plan?.finished);
+    if (plan?.finished) {
+      let seen = false;
+      try {
+        seen = localStorage.getItem("study-done-seen") === "1";
+      } catch {}
+      if (!seen) setStudyDoneOpen(true);
+    }
     const latest = plan?.active ? [...plan.days].reverse().find((d) => (d.status === "started" || d.status === "done") && d.condition) : undefined;
     setStudyStill(latest?.condition === "B");
   }, []);
@@ -544,7 +556,26 @@ export default function AppShell() {
               }}
             />
           )}
-          {tab === "home" && studyChecked && (studyActive ? <StudyPlanView api={api} onPlan={applyStudyPlan} /> : <HomeView api={api} />)}
+          {tab === "home" &&
+            studyChecked &&
+            (studyActive ? (
+              <StudyPlanView api={api} onPlan={applyStudyPlan} />
+            ) : studyFinished && studyDoneOpen ? (
+              <StudyDone
+                api={api}
+                onContinue={() => {
+                  try {
+                    localStorage.setItem("study-done-seen", "1");
+                  } catch {}
+                  setStudyDoneOpen(false);
+                }}
+              />
+            ) : (
+              <>
+                {studyFinished && <StudyDoneBanner onDetails={() => setStudyDoneOpen(true)} />}
+                <HomeView api={api} />
+              </>
+            ))}
           {tab === "phrases" && <PhrasesView key={phrasesKey} api={api} initialSlug={patternToOpen} onOpened={() => setPatternToOpen(null)} />}
           {tab === "words" && <WordsView api={api} />}
           {tab === "profile" && <ProfileView api={api} />}

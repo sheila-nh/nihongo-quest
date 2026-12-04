@@ -30,7 +30,7 @@ export default function StudyOnboarding({ stage, email, onDone }: { stage: Stage
         {step === "notEligible" && (
           <div className="space-y-3 text-sm">
             <p className="text-base font-bold">Thank you! 🌸</p>
-            <p>This study is for beginners living in Japan or Indonesia who read English comfortably, so you won&apos;t be part of it this time.</p>
+            <p>This study is for beginners (up to about JLPT N4) living in Japan or Indonesia who read English comfortably, so you won&apos;t be part of it this time.</p>
             <p>You&apos;re very welcome to use Nihongo Quest freely.</p>
             <button type="button" onClick={onDone} className="btn-primary w-full">
               Continue to the app
@@ -174,7 +174,8 @@ const JP_OPTIONS = [
   ["none", "None at all"],
   ["little", "A little (some words and phrases)"],
   ["n5", "About JLPT N5"],
-  ["n4plus", "JLPT N4 or higher"],
+  ["n4", "About JLPT N4"],
+  ["n3plus", "JLPT N3 or higher"],
 ] as const;
 const EN_OPTIONS = [
   ["comfortable", "Comfortable"],

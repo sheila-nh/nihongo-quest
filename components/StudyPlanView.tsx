@@ -81,7 +81,8 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
       void load();
     };
     return (
-      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
+      // Own key: otherwise React reuses the plan's scroll box and the task opened at the plan's scroll position (question 7)
+      <div key={`task-${task.day}-${task.key}`} className="scroll-soft min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
         <button onClick={back} className="btn mb-3">
           ← Study plan
         </button>
@@ -102,7 +103,7 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
   const current = plan.days.find((d) => d.status === "started" || d.status === "open") ?? null;
 
   return (
-    <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
+    <div key="plan" className="scroll-soft min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="mr-auto text-lg font-extrabold">
           {api.user?.name ? `${api.user.name}さん、` : ""}がんばろう！ <span className="text-sm font-semibold text-[var(--muted)]">Your 5-day plan</span>

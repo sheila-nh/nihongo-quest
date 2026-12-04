@@ -40,13 +40,13 @@ export const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 
 // ---------- Screening ----------
 
-export const JAPANESE_LEVELS = ["none", "little", "n5", "n4plus"] as const;
+export const JAPANESE_LEVELS = ["none", "little", "n5", "n4", "n3plus"] as const;
 export const ENGLISH_READING = ["comfortable", "ok", "difficult"] as const;
 export type Screening = { japaneseLevel: (typeof JAPANESE_LEVELS)[number]; englishReading: (typeof ENGLISH_READING)[number] };
 
-/** Beginners (no JLPT or N5) who can read the English interface, living in Japan or Indonesia */
+/** Beginners up to JLPT N4 (N3 and above excluded since 4 Dec) who can read the English interface, living in Japan or Indonesia */
 export function isEligible(s: Screening, site: string): boolean {
-  return site !== "OTHER" && s.japaneseLevel !== "n4plus" && s.englishReading !== "difficult";
+  return site !== "OTHER" && s.japaneseLevel !== "n3plus" && s.englishReading !== "difficult";
 }
 
 /** Next schedule group (1–4) within the site, in turn, so each site is spread evenly over the groups */

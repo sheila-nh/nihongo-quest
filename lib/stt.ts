@@ -78,6 +78,20 @@ function echoesPrompt(text: string, words: string[]): boolean {
   return parts.length === words.length && parts.every((p, i) => p === words[i]);
 }
 
+/** Whisper also appends prompt words after the real speech (…ほうがいいです、ほうがいいです): drop trailing 、-separated
+ * pieces that are exactly a prompt word already said before them (a pause before a real ending is kept) */
+function dropEchoedTail(text: string, words: string[]): string {
+  if (!words.length) return text;
+  const parts = text.split(/(?<=[、,，])\s*/);
+  const bare = (p: string) => p.replace(/[、,，。.！？!?\s]/g, "");
+  while (parts.length > 1) {
+    const last = bare(parts[parts.length - 1]);
+    if (!words.includes(last) || !bare(parts.slice(0, -1).join("")).includes(last)) break;
+    parts.pop();
+  }
+  return parts.join("").replace(/[、,，]\s*$/, "").trim();
+}
+
 async function groqSTT(audio: Buffer, mime: string, hint?: string, model = GROQ_STT_MODEL): Promise<string> {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error("Set GROQ_API_KEY");
@@ -105,7 +119,8 @@ async function groqSTT(audio: Buffer, mime: string, hint?: string, model = GROQ_
     const text = (((await res.json()) as { text?: string }).text ?? "").replace(/\s+/g, " ").trim();
     // The prompt came back instead of the speech: ask once more without a hint
     if (echoesPrompt(text, words)) return groqSTT(audio, mime, undefined, model);
-    return HALLUCINATIONS.some((h) => h.test(text)) ? "" : text;
+    const clean = dropEchoedTail(text, words);
+    return HALLUCINATIONS.some((h) => h.test(clean)) ? "" : clean;
   }
 }
 

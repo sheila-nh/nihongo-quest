@@ -671,7 +671,8 @@ function Drill({
     // Hint speech recognition with the given verb/noun and the formula's fixed parts (both are on screen already),
     // never the full answer. Without the ending, learner speech came back as お箸をプラス instead of お箸をください.
     const given = drill.pieces.map((pc) => pc.rendered.ruby.map((r) => r.text).join(""));
-    const fixed = templates
+    // Only the register being practised: with both, Whisper appended the other ending (…ほうがいいです、ほうがいいよ)
+    const fixed = [templates[api.settings.register === "casual" ? 1 : 0] ?? ""]
       .flatMap((t) => t.split(/\{\w+\}/))
       .map((x) => x.trim())
       .filter(Boolean);

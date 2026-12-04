@@ -3,7 +3,6 @@
  * load or worry. Source text: ~/Documents/Projects/Nihongo Quest/Participant-Information-and-Consent.md.
  * Fill in the bracketed parts before the study starts.
  */
-export const STUDY_GIFT = "A thank-you of ¥1,000 (Japan, e.g. PayPay) or Rp 100,000 (Indonesia, e-wallet) after the last session. We'll ask by email how you'd like to receive it.";
 export const STUDY_CONTACT = "Sheila Nurul Huda, Ibaraki University, 26nd303l@vc.ibaraki.ac.jp";
 
 export const STUDY_INFO: { title: string; lines: string[] }[] = [
@@ -41,7 +40,6 @@ export const STUDY_INFO: { title: string; lines: string[] }[] = [
     ],
   },
   { title: "Your choice", lines: ["Taking part is voluntary.", "You can stop at any time, without giving a reason and without any problem."] },
-  { title: "Thank you", lines: [STUDY_GIFT] },
   { title: "Questions?", lines: [STUDY_CONTACT] },
 ];
 
