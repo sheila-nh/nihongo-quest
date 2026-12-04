@@ -10,16 +10,19 @@ export default function Formula({
   template,
   parts,
   settings,
+  small,
 }: {
   template: string;
   parts?: Record<string, Rendered>;
   settings?: Pick<Settings, "scriptMode" | "showKanji">;
+  /** Inline size (the other-register line in the 💡 tip) */
+  small?: boolean;
 }) {
   const pieces = template.split(/(\{\w+\})/).filter(Boolean);
   const showJp = settings?.scriptMode !== "romaji";
   const showRomaji = !!settings && settings.scriptMode !== "kana";
   return (
-    <span className="jp inline-flex flex-wrap items-center gap-1.5 text-lg">
+    <span className={`jp inline-flex flex-wrap items-center gap-1.5 ${small ? "text-base" : "text-lg"}`}>
       {pieces.map((part, i) => {
         const slot = part.match(/^\{(\w+)\}$/)?.[1];
         const r = parts?.[part];

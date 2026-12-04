@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -126,15 +127,57 @@ async function elevenSlot<T>(job: () => Promise<T>): Promise<T> {
 const elevenCache = new Map<string, Speech>();
 const ELEVEN_CACHE_MAX = 300;
 
+/**
+ * Persistent cache (TtsCache table): ElevenLabs bills every character, and most of Sakura's lines are the same for
+ * everyone (lesson walkthroughs, scripted scenario lines, test sentences), while serverless instances forget the
+ * in-memory cache quickly. TTS_DB_CACHE=off disables it. Failures never break speech.
+ */
+const dbCacheOn = () => process.env.TTS_DB_CACHE !== "off";
+
+async function dbCacheGet(key: string): Promise<Speech | null> {
+  if (!dbCacheOn()) return null;
+  try {
+    const { prisma } = await import("./db");
+    const row = await prisma.ttsCache.findUnique({ where: { key } });
+    if (!row) return null;
+    void prisma.ttsCache.update({ where: { key }, data: { hits: { increment: 1 }, lastUsedAt: new Date() } }).catch(() => {});
+    return { audio: Buffer.from(row.audio), mimeType: row.mimeType, provider: row.provider, cues: (row.cues as MouthCue[] | null) ?? null };
+  } catch (e) {
+    console.warn("[tts] cache read failed:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+async function dbCachePut(key: string, lang: SpeechLang, text: string, speech: Speech): Promise<void> {
+  if (!dbCacheOn()) return;
+  try {
+    const { prisma } = await import("./db");
+    const data = { provider: speech.provider, lang, text, audio: speech.audio, mimeType: speech.mimeType, cues: (speech.cues ?? undefined) as never, chars: text.length };
+    await prisma.ttsCache.upsert({ where: { key }, create: { key, ...data }, update: data });
+  } catch (e) {
+    console.warn("[tts] cache write failed:", e instanceof Error ? e.message : e);
+  }
+}
+
 async function elevenLabsTTS(text: string, slow: boolean, lang: SpeechLang): Promise<Speech> {
-  const key = `${lang}|${slow ? 1 : 0}|${text}`;
-  const hit = elevenCache.get(key);
-  if (hit) return hit;
+  // The exact text sent: Japanese with our readings in kana (so a reading fix also makes fresh audio)
+  const sent = lang === "ja" ? await speakableJapanese(text) : text;
+  const timed = wantsEngineCues();
+  const voice = lang === "en" ? ELEVENLABS_VOICE_ID_EN : ELEVENLABS_VOICE_ID;
+  const key = createHash("sha256")
+    .update(JSON.stringify(["elevenlabs", voice, ELEVENLABS_MODEL, lang, elevenSettings(slow, lang), timed, sent]))
+    .digest("hex");
+  const hit = elevenCache.get(key) ?? (await dbCacheGet(key));
+  if (hit) {
+    elevenCache.set(key, hit);
+    return hit;
+  }
   for (let attempt = 0; ; attempt++) {
     try {
-      const speech = await elevenSlot(() => elevenLabsRequest(text, slow, lang));
+      const speech = await elevenSlot(() => elevenLabsRequest(sent, slow, lang));
       if (elevenCache.size >= ELEVEN_CACHE_MAX) elevenCache.delete(elevenCache.keys().next().value!);
       elevenCache.set(key, speech);
+      await dbCachePut(key, lang, sent, speech);
       return speech;
     } catch (err) {
       const busy = err instanceof Error && /ElevenLabs 429/.test(err.message);
@@ -158,9 +201,12 @@ async function speakableJapanese(text: string): Promise<string> {
   }
 }
 
+/** Voice settings sent with every request; part of the cache key, so changing them makes fresh audio */
+const elevenSettings = (slow: boolean, lang: SpeechLang) => ({ stability: 0.5, similarity_boost: 0.75, speed: slow ? 0.75 : lang === "ja" ? 0.92 : 1 });
+
+/** `text` is already what gets sent (Japanese converted to kana by elevenLabsTTS) */
 async function elevenLabsRequest(text: string, slow: boolean, lang: SpeechLang): Promise<Speech> {
   if (!ELEVENLABS_API_KEY || !ELEVENLABS_VOICE_ID) throw new Error("Set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID");
-  if (lang === "ja") text = await speakableJapanese(text);
   const voice = lang === "en" ? ELEVENLABS_VOICE_ID_EN : ELEVENLABS_VOICE_ID;
   // with-timestamps also returns when each character is spoken (mora lip-sync; Japanese is sent as kana)
   const timed = wantsEngineCues();
@@ -171,7 +217,7 @@ async function elevenLabsRequest(text: string, slow: boolean, lang: SpeechLang):
       text,
       model_id: ELEVENLABS_MODEL,
       language_code: lang,
-      voice_settings: { stability: 0.5, similarity_boost: 0.75, speed: slow ? 0.75 : lang === "ja" ? 0.92 : 1 },
+      voice_settings: elevenSettings(slow, lang),
     }),
     signal: AbortSignal.timeout(15_000),
   });

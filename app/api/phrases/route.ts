@@ -3,13 +3,16 @@ import { currentUserId, unauthorized } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import type { PatternSummary } from "@/lib/phraseTypes";
 import { renderLabel } from "@/lib/mixedText";
+import { allowedStudySlugs } from "@/lib/studyPlan";
 
 export async function GET() {
   await connection();
   const userId = await currentUserId();
   if (!userId) return unauthorized();
+  // During the study: only the patterns of the days started so far
+  const allowed = await allowedStudySlugs(userId);
   const patterns = await prisma.pattern.findMany({
-    where: { published: true },
+    where: { published: true, ...(allowed ? { slug: { in: [...allowed] } } : {}) },
     orderBy: { order: "asc" },
     include: { progress: { where: { userId } } },
   });

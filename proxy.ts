@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 // Pages need a session; /login and /register don't. API routes check auth themselves.
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  const isPublic = pathname.startsWith("/login") || pathname.startsWith("/register");
+  const isPublic = pathname.startsWith("/login") || pathname.startsWith("/register") || pathname.startsWith("/join");
   if (!req.auth && !isPublic) return NextResponse.redirect(new URL("/login", req.url));
   if (req.auth && isPublic) return NextResponse.redirect(new URL("/", req.url));
 });

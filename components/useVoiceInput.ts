@@ -69,7 +69,7 @@ export function useVoiceInput(setPose?: (p: Pose) => void) {
   /** Stop listening early (the recording is still transcribed) */
   const stop = useCallback(() => stopRef.current?.(), []);
 
-  const record = useCallback(async (opts: { prompt?: string; target?: string; suggest?: string[] } = {}): Promise<VoiceResult | null> => {
+  const record = useCallback(async (opts: { prompt?: string; target?: string; suggest?: string[]; url?: string; fields?: Record<string, string>; acceptEmpty?: boolean } = {}): Promise<VoiceResult | null> => {
     if (stopRef.current) return null;
     setError(null);
     let stream: MediaStream;
@@ -158,10 +158,12 @@ export function useVoiceInput(setPose?: (p: Pose) => void) {
       if (opts.prompt) form.append("prompt", opts.prompt);
       if (opts.target) form.append("target", opts.target);
       if (opts.suggest?.length) form.append("suggest", JSON.stringify(opts.suggest));
-      const res = await fetch("/api/stt", { method: "POST", body: form });
+      // Study tests post the recording to their own endpoint (it is stored there) with extra fields
+      for (const [k, v] of Object.entries(opts.fields ?? {})) form.append(k, v);
+      const res = await fetch(opts.url ?? "/api/stt", { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
-      if (!data.text) {
+      if (!data.text && !opts.acceptEmpty) {
         setError("I couldn't catch that — please try again.");
         return null;
       }

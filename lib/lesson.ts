@@ -125,7 +125,17 @@ export function buildLesson(p: PatternDetail, register: "polite" | "casual", spe
   }
   steps.push({ section: "formula", caption: `${register === "polite" ? "Polite" : "Casual"} formula — follow the pieces`, lines: formula });
 
-  if (p.note) steps.push({ section: "note", caption: `💡 ${p.note}`, lines: splitLang(p.note) });
+  // Note: the general tip, then the other register with the first example in it (the formula above was this one)
+  const other = register === "polite" ? "casual" : "polite";
+  const ex0 = p.examples[0];
+  const contrast: LessonLine[] = ex0
+    ? [
+        { lang: "en", text: register === "polite" ? "With friends, you'd say it casually:" : "To be polite, for example in shops or at work:" },
+        { lang: "ja", text: speakableJapanese(ex0[other]) },
+      ]
+    : [];
+  const noteCaption = `💡 ${p.note ? `${p.note} ` : ""}${register === "polite" ? "With friends (casual)" : "Polite"}: ${ex0 ? ex0[other] : ""}`.trim();
+  if (p.note || contrast.length) steps.push({ section: "note", caption: noteCaption, lines: [...(p.note ? splitLang(p.note) : []), ...contrast] });
 
   p.examples.forEach((ex, i) => {
     const ja = register === "polite" ? ex.polite : ex.casual;

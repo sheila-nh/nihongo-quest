@@ -52,6 +52,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 const SECTIONS = [
   { href: "/admin", icon: "👥", label: "Users", match: (p: string) => p === "/admin" || p.startsWith("/admin/users") },
   { href: "/admin/content", icon: "📚", label: "Content", match: (p: string) => p.startsWith("/admin/content") },
+  { href: "/admin/study", icon: "🔬", label: "Study", match: (p: string) => p.startsWith("/admin/study") },
 ];
 
 /** usePathname() suspends on dynamic routes during prerendering, so it lives in its own Suspense boundary */

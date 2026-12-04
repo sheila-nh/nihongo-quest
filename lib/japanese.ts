@@ -46,8 +46,10 @@ const READING_FIXES: { text: string; from: string; to: string; when?: (full: str
   // 来られる / 来る: こ / く, not the literary きたる
   { text: "来", from: "きた", to: "こ", when: (_, after) => after.startsWith("られ") },
   { text: "来", from: "きた", to: "く", when: (_, after) => after.startsWith("る") },
-  // 一日中 / 一年中 / 世界中 / 一晩中: じゅう (all day long), not ちゅう (午前中 stays ちゅう)
-  { text: "中", from: "ちゅう", to: "じゅう", when: (full, after) => /(一日|一年|世界|一晩)中/.test(full) && !/^(に|で)/.test(after) },
+  // 一日中 / 一年中 / 世界中 / 一晩中: じゅう (all day long), not ちゅう (午前中 stays ちゅう); 今日中に (by the end of today)
+  { text: "中", from: "ちゅう", to: "じゅう", when: (full, after) => (/(一日|一年|世界|一晩)中/.test(full) && !/^(に|で)/.test(after)) || /今日中/.test(full) },
+  // 入ろう / 入ら…: はいる (enter, join), read alone as にゅう before the volitional ending
+  { text: "入", from: "にゅう", to: "はい", when: (_, after) => /^(ろう|ら|り|る|れ|っ)/.test(after) },
   // みそ汁: みそしる
   { text: "汁", from: "じる", to: "しる", when: (full) => /みそ汁|味噌汁/.test(full) },
 ];
@@ -264,6 +266,7 @@ export async function toRomaji(text: string): Promise<string> {
       (t.pos === "名詞" && t.pos_detail_1 === "数" && prev?.pos === "名詞" && prev.pos_detail_1 === "数") ||
       (!isCopula &&
         sf !== "と" && // 〜ないと / 〜と思う read better as separate words
+        !["けど", "けれど", "けれども", "が", "のに", "し"].includes(sf) && // 〜と思ったけど, 〜んですが: separate words
         (t.pos === "助動詞" || (t.pos === "助詞" && (t.pos_detail_1 === "接続助詞" || t.pos_detail_1 === "並立助詞"))));
     const last = words[words.length - 1];
     if (attach && last && !last.fixed) last.kana += kana;

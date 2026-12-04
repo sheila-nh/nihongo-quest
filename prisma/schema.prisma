@@ -37,6 +37,62 @@ model User {
   conversations Conversation[]
   activity      ActivityDay[]
   missionTurns  MissionTurn[]
+  study         StudyParticipant?
+  studySessions StudySession[]
+  studyAnswers  StudyTestAnswer[]
+  studyResponses StudyResponse[]
+  studyEvents    StudyEvent[]
+}
+
+/// Research study enrolment (only for accounts created while STUDY_MODE=on; see lib/study.ts)
+model StudyParticipant {
+  userId          String    @id
+  /// City of residence and country as typed/chosen at registration
+  city            String
+  country         String
+  /// "JP" | "ID" | "OTHER" (from the country)
+  site            String
+  /// Email confirmation with a 6-digit code (stored hashed)
+  emailVerifiedAt DateTime?
+  codeHash        String?
+  codeExpiresAt   DateTime?
+  codeAttempts    Int       @default(0)
+  codeSentAt      DateTime?
+  consentAt       DateTime?
+  /// { japaneseLevel, englishReading } from the screening questions
+  screening       Json?
+  /// null until screened; false = not in the study (normal app, data not analysed)
+  eligible        Boolean?
+  /// Schedule group 1–4 (condition order and set rotation), assigned in turn within the site
+  group           Int?
+  /// Last reminder email sent by the researcher (admin study page)
+  remindedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One study day (1–5) of a participant: which set and condition, when it started/finished, and its tasks (lib/studyPlan.ts)
+model StudySession {
+  id          String    @id @default(cuid())
+  userId      String
+  day         Int
+  /// Pattern set 1–4 (null on day 5, the delayed test)
+  set         Int?
+  /// "A" = embodied Sakura, "B" = still Sakura (null on day 5)
+  condition   String?
+  /// Study date (YYYY-MM-DD, Japan time for every participant) when the session started
+  localDate   String
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+  /// Drill attempts per pattern slug when the session started, so only answers given in this session count
+  baseline    Json      @default("{}")
+  /// Finished tasks: { taskKey: ISO time }
+  tasks       Json      @default("{}")
+  /// "phone" | "tablet" | "desktop" and the browser, from the user agent
+  device      String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
 }
 
 /// One row per user per local day with any practice, for streaks and the activity calendar
@@ -50,6 +106,65 @@ model ActivityDay {
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, day])
+}
+
+/// One answer to a learning-test item (data/studyTests.ts): pre-test, immediate post-test or delayed test
+model StudyTestAnswer {
+  id         String   @id @default(cuid())
+  userId     String
+  day        Int
+  /// "pre" | "post" | "delayed"
+  phase      String
+  set        Int
+  itemId     String
+  /// "speak" | "listen"
+  kind       String
+  /// Condition the set was learned in ("A" embodied / "B" still)
+  condition  String?
+  /// speak: recognised text and kana-similarity to the expected answer (0..1); the recording is kept for the raters
+  transcript String?
+  match      Float?
+  audio      Bytes?
+  audioMime  String?
+  /// listen: chosen option and whether it was right
+  choice     Int?
+  correct    Boolean?
+  /// The participant skipped the item (e.g. no microphone)
+  skipped    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, phase, itemId])
+}
+
+/// Study participants' practice events with the day and condition they happened in: "drill" (one drill answer) and "tap" (Sakura tapped)
+model StudyEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  day       Int
+  condition String?
+  type      String
+  /// drill: { slug, correct, spoken, almost }; tap: { region }
+  data      Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+/// Questionnaire answers: "background" (day 1), "apir" (Agent Persona Instrument-Revised, after each condition), "survey" (gamification, day 5)
+model StudyResponse {
+  id        String   @id @default(cuid())
+  userId    String
+  day       Int
+  kind      String
+  /// Condition of that day (apir: the condition being rated)
+  condition String?
+  answers   Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, day])
 }
 
 // ---------- Yasashii Phrase content (seeded from data/patterns.ts) ----------
@@ -181,6 +296,8 @@ model MissionTurn {
   register       String?
   /// Correction Sakura gave, if any
   corrected      String?
+  /// The answer came (at least partly) from the microphone transcript; false = typed only; null = not recorded (older rows)
+  spoken         Boolean?
   createdAt      DateTime     @default(now())
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -205,4 +322,23 @@ model Message {
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
+}
+
+/// Persistent speech cache (lib/tts.ts): each paid ElevenLabs line is generated once and reused for everyone
+model TtsCache {
+  /// sha256 of provider, voice, model, language, speed, voice settings, timing flag and the exact text sent
+  key        String   @id
+  provider   String
+  lang       String
+  /// The text as sent to the engine (Japanese as kana)
+  text       String
+  audio      Bytes
+  mimeType   String
+  /// Mouth cues from the engine's timing, if requested
+  cues       Json?
+  /// Characters billed when it was generated
+  chars      Int
+  hits       Int      @default(0)
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
 }

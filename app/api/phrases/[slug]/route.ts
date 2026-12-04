@@ -3,12 +3,15 @@ import { currentUserId, unauthorized } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import type { PatternDetail, Rendered } from "@/lib/phraseTypes";
 import { renderLabel, renderMixed, renderTemplateParts } from "@/lib/mixedText";
+import { allowedStudySlugs } from "@/lib/studyPlan";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ slug: string }> }) {
   await connection();
   const userId = await currentUserId();
   if (!userId) return unauthorized();
   const { slug } = await ctx.params;
+  const allowed = await allowedStudySlugs(userId);
+  if (allowed && !allowed.has(slug)) return Response.json({ error: "During the study, this opens after you finish day 5." }, { status: 403 });
   const p = await prisma.pattern.findFirst({
     where: { slug, published: true },
     include: { examples: { orderBy: { order: "asc" } }, progress: { where: { userId } } },

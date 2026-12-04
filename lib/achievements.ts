@@ -1,15 +1,10 @@
 import { prisma } from "./db";
-import { dayKey } from "./activity";
+import { dayKey, shiftDay } from "./activity";
 import { isGender } from "./avatars";
 import { LEARNED_AT, LEVEL_NAMES } from "./phraseTypes";
 import type { Badge, ProfileDTO, ProfileStats } from "./profileTypes";
 
 const CALENDAR_DAYS = 35;
-
-function shiftDay(key: string, delta: number): string {
-  const [y, m, d] = key.split("-").map(Number);
-  return dayKey(new Date(y, m - 1, d + delta));
-}
 
 /** Current streak (ending today, or yesterday if nothing yet today) and longest streak */
 function streaks(days: Set<string>) {

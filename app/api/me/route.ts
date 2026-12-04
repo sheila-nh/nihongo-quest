@@ -11,14 +11,16 @@ export async function GET() {
   if (!userId) return unauthorized();
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return unauthorized();
+  // Study accounts follow AVATAR_ENGINE too (condition A = Perxona); condition B switches to the still local Sakura in AppShell
+  const engine = AVATAR_ENGINE;
   // Out of Perxona credits (or paused): no presenter config, so the browser never loads Perxona
-  const perxonaPaused = AVATAR_ENGINE === "perxona" ? await perxonaPause() : null;
+  const perxonaPaused = engine === "perxona" ? await perxonaPause() : null;
   return Response.json({
     user: { name: user.name, email: user.email, role: user.role, avatar: user.avatar, gender: user.gender },
     settings: sanitizeSettings(user.settings),
     equipped: sanitizeWardrobe(user.wardrobe).equipped,
-    avatarEngine: AVATAR_ENGINE,
-    perxona: perxonaPaused ? null : perxonaConfig(),
+    avatarEngine: engine,
+    perxona: engine === "perxona" && !perxonaPaused ? perxonaConfig() : null,
     perxonaPaused,
   });
 }

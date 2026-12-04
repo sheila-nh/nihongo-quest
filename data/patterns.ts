@@ -28,7 +28,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "wo-kudasai", level: 0, form: "noun", title: "〜をください",
     alias: "Asking for things",
     meaning: "~, please (asking for something)", cue: "~, please.",
-    note: "Point at it and say it — works in shops, restaurants and stations. With friends: thing + お願い.",
+    note: "Point at it and say it — works in shops, restaurants and stations.",
     polite: "{noun}をください", casual: "{noun}、お願い",
     items: ["水", "お茶", "袋", "レシート", "メニュー", "お箸"],
     examples: [
@@ -40,7 +40,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "wa-arimasu-ka", level: 0, form: "noun", title: "〜はありますか",
     alias: "Do you have…?",
     meaning: "Do you have ~? / Is there ~?", cue: "Do you have ~?",
-    note: "Ask for anything you need. Casually just say the thing + ある？ with a rising tone.",
+    note: "Ask for anything you need, with a rising tone at the end.",
     polite: "{noun}はありますか", casual: "{noun}ある？",
     items: ["英語のメニュー", "充電器", "傘", "薬", "ATM"],
     examples: [
@@ -90,7 +90,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "masu", level: 1, form: "masu", title: "〜ます / 〜ません",
     alias: "Everyday verbs (do / don't)",
     meaning: "I ~ / I will ~ (and the negative: I don't ~)", cue: "I will ~.",
-    note: "ます is the safe, polite ending for any verb; ません makes it negative. Casually you use the dictionary form (行く) and ない (行かない).",
+    note: "Say what you do every day, or with the negative what you don't do.",
     polite: "{masu}ます", casual: "{dict}",
     items: ["行く", "食べる", "飲む", "帰る", "勉強する", "払う"],
     examples: [
@@ -102,7 +102,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "mashita", level: 1, form: "masu", title: "〜ました",
     alias: "Saying what you did",
     meaning: "I ~ (past: I did it)", cue: "I did it already: ~.",
-    note: "Past tense: ます → ました. Negative past: ませんでした. Casually you use the た-form (食べた).",
+    note: "Past tense: say what you did, or with the negative past what you didn't do.",
     polite: "{masu}ました", casual: "{ta}",
     items: ["食べる", "行く", "見る", "買う", "払う", "予約する"],
     examples: [
@@ -114,7 +114,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "tai", level: 1, form: "masu", title: "〜たいです",
     alias: "I want to…",
     meaning: "I want to ~", cue: "I want to ~.",
-    note: "Stem + たい = want to. Negative: 〜たくないです (I don't want to).",
+    note: "Stem + たい = want to. Negative: 〜たくない (I don't want to).",
     polite: "{masu}たいです", casual: "{masu}たい",
     items: ["行く", "食べる", "買う", "休む", "話す", "予約する"],
     examples: [
@@ -126,7 +126,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "masen-ka", level: 1, form: "masu", title: "〜ませんか",
     alias: "Inviting someone",
     meaning: "Would you like to ~ (with me)? — invitation", cue: "Would you like to ~ together?",
-    note: "A soft, friendly invitation. The casual version is the ない-form with a rising tone: 行かない？ = wanna go?",
+    note: "A soft, friendly invitation, with a rising tone: Shall we…? / Wanna…?",
     polite: "{masu}ませんか", casual: "{nai}？",
     items: ["行く", "食べる", "飲む", "見る", "勉強する"],
     examples: [
@@ -138,7 +138,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "mashou", level: 1, form: "masu", title: "〜ましょう",
     alias: "Let's…",
     meaning: "Let's ~", cue: "Let's ~!",
-    note: "Suggest doing something together. With friends use the let's-form: 行こう！",
+    note: "Suggest doing something together: Let's…!",
     polite: "{masu}ましょう", casual: "{vol}",
     items: ["行く", "食べる", "帰る", "始める", "休む", "撮る"],
     examples: [
@@ -200,7 +200,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "te-kudasai", level: 2, form: "te", title: "〜てください",
     alias: "Please do…",
     meaning: "Please ~", cue: "Please ~.",
-    note: "The basic polite request. With friends just say the て-form: 待って！",
+    note: "The basic way to ask someone to do something.",
     polite: "{te}ください", casual: "{te}",
     items: ["書く", "待つ", "見る", "教える", "送る", "手伝う"],
     examples: [
@@ -224,7 +224,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "te-itadakemasen-ka", level: 2, form: "te", title: "〜ていただけませんか",
     alias: "Polite request",
     meaning: "Could you please ~?", cue: "Could you please ~?",
-    note: "A very polite request — great at city hall, the clinic or the lab office. With friends: 〜てくれる？",
+    note: "A soft way to ask: could you…? The polite one is great at city hall, the clinic or the lab office.",
     polite: "{te}いただけませんか", casual: "{te}くれる？",
     items: ["教える", "手伝う", "書く", "待つ", "送る", "話す"],
     examples: [
@@ -236,7 +236,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "te-imasu", level: 2, form: "te", title: "〜ています",
     alias: "Doing it now",
     meaning: "I'm ~ing / I (currently) ~", cue: "I'm currently doing it: ~.",
-    note: "An action in progress (食べています = I'm eating) or an ongoing state (住んでいます = I live). Casually the い drops: 住んでる.",
+    note: "An action in progress (I'm eating) or an ongoing state (I live in…).",
     polite: "{te}います", casual: "{te}る",
     items: ["住む", "勉強する", "働く", "待つ", "使う"],
     examples: [
@@ -248,7 +248,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "te-wa-ikemasen", level: 2, form: "te", title: "〜てはいけません",
     alias: "Not allowed",
     meaning: "You must not ~", cue: "You must not ~.",
-    note: "You'll hear it about rules — garbage, smoking, photos. Casual: 〜ちゃだめ / 〜じゃだめ.",
+    note: "You'll hear it about rules — garbage, smoking, photos.",
     polite: "{te}はいけません", casual: "{cha}だめ",
     items: ["捨てる", "撮る", "触る", "入る", "使う", "吸う"],
     examples: [
@@ -284,7 +284,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "chau", level: 2, form: "te", title: "〜ちゃった",
     alias: "Oops! (by accident)",
     meaning: "Oops, I ~ (by accident / with regret)", cue: "Oops — I ~ (by accident).",
-    note: "Casual 〜ちゃった / 〜じゃった shows it happened by accident or you regret it. Polite: 〜てしまいました.",
+    note: "Shows it happened by accident, or that you regret it.",
     polite: "{te}しまいました", casual: "{chau}",
     items: ["忘れる", "寝る", "落とす", "食べる", "間違える"],
     examples: [
@@ -298,7 +298,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "naide-kudasai", level: 3, form: "nai", title: "〜ないでください",
     alias: "Please don't…",
     meaning: "Please don't ~", cue: "Please don't ~.",
-    note: "ない-form + でください. With friends drop ください: 心配しないで.",
+    note: "ない-form + で… = please don't.",
     polite: "{nai}でください", casual: "{nai}で",
     items: ["触る", "撮る", "忘れる", "捨てる", "入る", "心配する"],
     examples: [
@@ -310,7 +310,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "nai-to-ikenai", level: 3, form: "nai", title: "〜ないといけない",
     alias: "I have to…",
     meaning: "I have to ~", cue: "I have to ~.",
-    note: "Polite: 〜ないといけません. With friends shorten it to 〜なきゃ (or 〜ないと). Formal writing uses 〜なければなりません.",
+    note: "Something you have to do. Formal writing uses 〜なければなりません.",
     polite: "{naiStem}ないといけません", casual: "{naiStem}なきゃ",
     items: ["行く", "帰る", "払う", "出す", "予約する", "勉強する", "起きる"],
     examples: [
@@ -322,7 +322,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "nakute-mo-ii", level: 3, form: "nai", title: "〜なくてもいいです",
     alias: "No need to…",
     meaning: "You don't have to ~", cue: "You don't have to ~.",
-    note: "ない → なくてもいい = it's OK not to. As a question: 〜なくてもいいですか (Is it OK if I don't…?)",
+    note: "ない → なくてもいい = it's OK not to. As a question: Is it OK if I don't…?",
     polite: "{naiStem}なくてもいいです", casual: "{naiStem}なくてもいい",
     items: ["払う", "行く", "予約する", "待つ", "書く", "持つ"],
     examples: [
@@ -331,12 +331,37 @@ export const PATTERNS: PatternSeed[] = [
     ],
   },
 
+  {
+    slug: "nai-hou-ga-ii", level: 3, form: "nai", title: "〜ないほうがいいです",
+    alias: "Better not to…",
+    meaning: "You'd better not ~", cue: "You'd better not ~.",
+    note: "Advice about what not to do. It pairs with 〜たほうがいい (you'd better do it).",
+    polite: "{nai}ほうがいいです", casual: "{nai}ほうがいいよ",
+    items: ["食べる", "飲む", "吸う", "出かける", "触る", "運転する"],
+    examples: [
+      { polite: "夜遅く食べないほうがいいです。", casual: "夜遅く食べないほうがいいよ。", english: "You'd better not eat late at night." },
+      { polite: "今日は運転しないほうがいいです。", casual: "今日は運転しないほうがいいよ。", english: "You'd better not drive today." },
+    ],
+  },
+  {
+    slug: "naide-kita", level: 3, form: "nai", title: "〜ないで来ました",
+    alias: "Without doing…",
+    meaning: "I came without ~ing", cue: "I came without ~ing.",
+    note: "ない-form + で = without doing. Here with 来ました (came), but any verb can follow: 食べないで寝た (went to bed without eating).",
+    polite: "{nai}で来ました", casual: "{nai}で来た",
+    items: ["食べる", "持つ", "予約する", "使う", "寝る", "言う"],
+    examples: [
+      { polite: "朝ご飯を食べないで来ました。", casual: "朝ご飯、食べないで来た。", english: "I came without eating breakfast." },
+      { polite: "傘を持たないで来ました。", casual: "傘、持たないで来た。", english: "I came without an umbrella." },
+    ],
+  },
+
   // ───────── Level 4 · た-form ─────────
   {
     slug: "ta-koto-ga-aru", level: 4, form: "ta", title: "〜たことがあります",
     alias: "Have you ever…? (experience)",
     meaning: "I have ~ before (experience)", cue: "I have done it before — ~.",
-    note: "Talk about experiences. As a question: 〜たことがありますか (Have you ever…?)",
+    note: "Talk about experiences. As a question: Have you ever…?",
     polite: "{ta}ことがあります", casual: "{ta}ことある",
     items: ["行く", "食べる", "見る", "乗る", "飲む", "泳ぐ"],
     examples: [
@@ -348,7 +373,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "ta-hou-ga-ii", level: 4, form: "ta", title: "〜たほうがいいです",
     alias: "Giving advice",
     meaning: "You should ~ / You'd better ~", cue: "You should ~.",
-    note: "Give advice. Add よ to sound friendly: 〜たほうがいいよ.",
+    note: "Give advice. Add よ at the end to sound friendly.",
     polite: "{ta}ほうがいいです", casual: "{ta}ほうがいいよ",
     items: ["休む", "行く", "予約する", "寝る", "持つ", "聞く"],
     examples: [
@@ -384,7 +409,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "ta-bakari", level: 4, form: "ta", title: "〜たばかりです",
     alias: "Just did it",
     meaning: "I just ~ (very recently)", cue: "I just ~ (very recently).",
-    note: "Perfect for newcomers: 日本に来たばかりです = I just came to Japan.",
+    note: "Perfect for newcomers: I just came to Japan.",
     polite: "{ta}ばかりです", casual: "{ta}ばかり",
     items: ["着く", "引っ越す", "始める", "食べる", "起きる"],
     examples: [
@@ -396,7 +421,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "takke", level: 4, form: "ta", title: "〜たっけ？",
     alias: "Did I…? (memory check)",
     meaning: "Did I ~? / What was it again? (checking your memory)", cue: "Did I ~? (I can't remember)",
-    note: "Use it when you're trying to remember something. Polite: 〜ましたっけ.",
+    note: "Use it when you're trying to remember something.",
     polite: "{masu}ましたっけ", casual: "{ta}っけ",
     items: ["閉める", "払う", "言う", "送る", "予約する", "出す"],
     examples: [
@@ -422,7 +447,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "tsumori", level: 5, form: "dict", title: "〜つもりです",
     alias: "My intention",
     meaning: "I intend to ~ (my plan)", cue: "I intend to ~.",
-    note: "Your personal intention. Not going to: 〜ないつもりです.",
+    note: "Your personal intention. Not going to: 〜ないつもり.",
     polite: "{dict}つもりです", casual: "{dict}つもり",
     items: ["帰る", "勉強する", "引っ越す", "買う", "行く", "働く"],
     examples: [
@@ -494,7 +519,7 @@ export const PATTERNS: PatternSeed[] = [
     slug: "kamo", level: 5, form: "dict", title: "〜かもしれません",
     alias: "Maybe…",
     meaning: "It might ~ / Maybe I'll ~", cue: "It might ~ / maybe I'll ~.",
-    note: "Not sure? Add かもしれません. With friends just かも.",
+    note: "Not sure? Add it at the end to say maybe.",
     polite: "{dict}かもしれません", casual: "{dict}かも",
     items: ["降る", "遅れる", "行く", "間違える", "休む", "忘れる"],
     examples: [
@@ -520,12 +545,49 @@ export const PATTERNS: PatternSeed[] = [
     slug: "pot-masu-ka", level: 6, form: "pot", title: "〜(ら)れますか",
     alias: "Can I…?",
     meaning: "Can I ~? / Is it possible to ~?", cue: "Can I ~?",
-    note: "The can-form: 使える (can use), 食べられる (can eat), できる (can do). Polite question: 使えますか.",
+    note: "The can-form: 使える (can use), 食べられる (can eat), できる (can do).",
     polite: "{potStem}ますか", casual: "{pot}？",
     items: ["払う", "使う", "食べる", "買う", "乗る", "予約する"],
     examples: [
       { polite: "ここでカードは使えますか。", casual: "ここ、カード使える？", english: "Can I use a card here?" },
       { polite: "今日、予約できますか。", casual: "今日、予約できる？", english: "Can I book for today?" },
+    ],
+  },
+
+  {
+    slug: "pot-masen", level: 6, form: "pot", title: "〜(ら)れません",
+    alias: "I can't…",
+    meaning: "I can't ~", cue: "I can't ~.",
+    note: "Explain what you can't do — food you can't eat, signs you can't read. Very useful for allergies.",
+    polite: "{potStem}ません", casual: "{potStem}ない",
+    items: ["食べる", "読む", "話す", "泳ぐ", "運転する", "飲む"],
+    examples: [
+      { polite: "卵が食べられません。", casual: "卵、食べられない。", english: "I can't eat eggs." },
+      { polite: "漢字がまだ読めません。", casual: "漢字、まだ読めない。", english: "I can't read kanji yet." },
+    ],
+  },
+  {
+    slug: "pot-nakatta", level: 6, form: "pot", title: "〜(ら)れなかった",
+    alias: "I couldn't…",
+    meaning: "I couldn't ~", cue: "I couldn't ~.",
+    note: "Tell what you weren't able to do, and then usually why.",
+    polite: "{potStem}ませんでした", casual: "{potStem}なかった",
+    items: ["寝る", "買う", "行く", "乗る", "会う", "話す"],
+    examples: [
+      { polite: "昨日はよく寝られませんでした。", casual: "昨日、よく寝られなかった。", english: "I couldn't sleep well last night." },
+      { polite: "終電に乗れませんでした。", casual: "終電に乗れなかった。", english: "I couldn't catch the last train." },
+    ],
+  },
+  {
+    slug: "pot-you-ni-naritai", level: 6, form: "pot", title: "〜(ら)れるようになりたい",
+    alias: "I want to be able to…",
+    meaning: "I want to be able to ~", cue: "I want to be able to ~.",
+    note: "Your goals. Compare 〜ようになりました (you can do it now).",
+    polite: "{pot}ようになりたいです", casual: "{pot}ようになりたい",
+    items: ["話す", "読む", "泳ぐ", "書く", "運転する", "作る"],
+    examples: [
+      { polite: "日本語が話せるようになりたいです。", casual: "日本語、話せるようになりたい。", english: "I want to be able to speak Japanese." },
+      { polite: "漢字が読めるようになりたいです。", casual: "漢字、読めるようになりたい。", english: "I want to be able to read kanji." },
     ],
   },
 
@@ -543,6 +605,43 @@ export const PATTERNS: PatternSeed[] = [
     ],
   },
 
+  {
+    slug: "you-ka", level: 7, form: "vol", title: "〜(よ)うか？",
+    alias: "Shall I…?",
+    meaning: "Shall I ~? (offering help)", cue: "Shall I ~ (for you)?",
+    note: "Offer to do something for someone. Answers: お願いします (yes, please) or 大丈夫です (I'm fine).",
+    polite: "{masu}ましょうか", casual: "{vol}か？",
+    items: ["手伝う", "持つ", "撮る", "閉める", "送る", "待つ"],
+    examples: [
+      { polite: "手伝いましょうか。", casual: "手伝おうか？", english: "Shall I help?" },
+      { polite: "写真を撮りましょうか。", casual: "写真、撮ろうか？", english: "Shall I take a photo for you?" },
+    ],
+  },
+  {
+    slug: "you-kana", level: 7, form: "vol", title: "〜(よ)うかな",
+    alias: "I think I'll…",
+    meaning: "I think I'll ~ (thinking aloud)", cue: "Hmm, I think I'll ~.",
+    note: "Thinking aloud about a decision, often to yourself.",
+    polite: "{vol}かなと思います", casual: "{vol}かな",
+    items: ["帰る", "寝る", "休む", "行く", "買う", "始める"],
+    examples: [
+      { polite: "そろそろ帰ろうかなと思います。", casual: "そろそろ帰ろうかな。", english: "I think I'll head home soon." },
+      { polite: "今日は早く寝ようかなと思います。", casual: "今日は早く寝ようかな。", english: "I think I'll go to bed early today." },
+    ],
+  },
+  {
+    slug: "you-to-omotta-kedo", level: 7, form: "vol", title: "〜(よ)うと思ったけど",
+    alias: "I was going to…, but",
+    meaning: "I was going to ~, but…", cue: "I was going to ~, but…",
+    note: "Explain a plan that changed, then say what got in the way.",
+    polite: "{vol}と思ったんですが", casual: "{vol}と思ったけど",
+    items: ["行く", "買う", "作る", "帰る", "予約する", "勉強する"],
+    examples: [
+      { polite: "行こうと思ったんですが、雨が降ってきました。", casual: "行こうと思ったけど、雨が降ってきた。", english: "I was going to go, but it started raining." },
+      { polite: "買おうと思ったんですが、売り切れでした。", casual: "買おうと思ったけど、売り切れだった。", english: "I was going to buy it, but it was sold out." },
+    ],
+  },
+
   // ───────── Level 8 · ば-form ─────────
   {
     slug: "ba-yokatta", level: 8, form: "ba", title: "〜ばよかった",
@@ -554,6 +653,42 @@ export const PATTERNS: PatternSeed[] = [
     examples: [
       { polite: "もっと早く予約すればよかったです。", casual: "もっと早く予約すればよかった。", english: "I should have booked earlier." },
       { polite: "傘を持ってくればよかったです。", casual: "傘、持ってくればよかった。", english: "I should have brought an umbrella." },
+    ],
+  },
+  {
+    slug: "ba-ii-desu-ka", level: 8, form: "ba", title: "〜ばいいですか",
+    alias: "What should I do?",
+    meaning: "Should I ~? / How should I ~?", cue: "Should I ~?",
+    note: "The newcomer's best friend: どうすればいいですか = What should I do? Add a question word: どこで (where), いつ (when), 何を (what).",
+    polite: "{ba}いいですか", casual: "{ba}いい？",
+    items: ["払う", "書く", "待つ", "行く", "乗る", "予約する"],
+    examples: [
+      { polite: "どうすればいいですか。", casual: "どうすればいい？", english: "What should I do?" },
+      { polite: "どこで払えばいいですか。", casual: "どこで払えばいい？", english: "Where should I pay?" },
+    ],
+  },
+  {
+    slug: "ba-daijoubu", level: 8, form: "ba", title: "〜ば大丈夫です",
+    alias: "If you…, it's fine",
+    meaning: "If you ~, it's fine", cue: "If you ~, it's fine.",
+    note: "Reassure someone: this one condition is enough.",
+    polite: "{ba}大丈夫です", casual: "{ba}大丈夫",
+    items: ["予約する", "払う", "行く", "聞く", "待つ", "持つ"],
+    examples: [
+      { polite: "予約すれば大丈夫です。", casual: "予約すれば大丈夫。", english: "It's fine if you book." },
+      { polite: "早く行けば大丈夫です。", casual: "早く行けば大丈夫。", english: "It's fine if you go early." },
+    ],
+  },
+  {
+    slug: "ba-ii-yo", level: 8, form: "ba", title: "〜ばいいですよ",
+    alias: "You just need to…",
+    meaning: "You just need to ~", cue: "You just need to ~.",
+    note: "Simple advice: that's all it takes.",
+    polite: "{ba}いいですよ", casual: "{ba}いいよ",
+    items: ["使う", "待つ", "聞く", "払う", "書く", "乗る"],
+    examples: [
+      { polite: "ここに書けばいいですよ。", casual: "ここに書けばいいよ。", english: "You just need to write it here." },
+      { polite: "駅員さんに聞けばいいですよ。", casual: "駅員さんに聞けばいいよ。", english: "You can just ask the station staff." },
     ],
   },
 ];

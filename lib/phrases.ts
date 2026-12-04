@@ -32,6 +32,36 @@ function shownForm(form: string, v: VerbData): string {
   return map[form] ?? v.dict;
 }
 
+/**
+ * English "-ing" for cues like "I came without ~ing": the first word of each alternative ("book / reserve" →
+ * "booking / reserving", "take a photo" → "taking a photo", "use" → "using", "swim" → "swimming").
+ */
+const DOUBLE = new Set(["swim", "sit", "get", "put", "run", "stop", "shop", "plan", "begin", "forget"]);
+function gerund(en: string): string {
+  return en
+    .split(" / ")
+    .map((alt) => {
+      const [w, ...rest] = alt.split(" ");
+      const ing = DOUBLE.has(w) ? w + w.slice(-1) + "ing" : w.endsWith("ie") ? w.slice(0, -2) + "ying" : /[^e]e$/.test(w) && w !== "be" ? w.slice(0, -1) + "ing" : w + "ing";
+      return [ing, ...rest].join(" ");
+    })
+    .join(" / ");
+}
+
+/** Template slots → the form shown to the learner (stems and contractions are shown as their full form) */
+const SLOT_FORM: Record<string, string> = { naiStem: "nai", potStem: "pot", cha: "te", chau: "te", ta2: "ta" };
+const FORM_SHORT: Record<string, string> = { masu: "ます-stem", dict: "dictionary form", te: "て-form", nai: "ない-form", ta: "た-form", pot: "can-form", vol: "let's-form", ba: "ば-form" };
+
+/** The verb forms a pattern's answers use, the pattern's own form first */
+function formsUsed(p: PatternLike): string[] {
+  const out = [p.form];
+  for (const m of (p.politeTemplate + p.casualTemplate).matchAll(/\{(\w+)\}/g)) {
+    const f = SLOT_FORM[m[1]] ?? m[1];
+    if (f !== "noun" && !out.includes(f)) out.push(f);
+  }
+  return out;
+}
+
 export type DrillItem = {
   item: string; // verb dict form or noun (or "verb1|verb2" for たり)
   cue: string; // English prompt
@@ -64,12 +94,15 @@ function buildDrillRaw(p: PatternLike, item: string): (DrillItem & { answer: Dri
   const s = slots(v, v2);
   const answer = { polite: fill(p.politeTemplate, s), casual: fill(p.casualTemplate, s) };
   if (Object.values(answer).some((a) => a.includes("undefined")) || (p.form === "pot" && !v.pot) || (p.form === "vol" && !v.vol)) return null;
-  const pieces = [{ label: v.en, form: shownForm(p.form, v) }];
-  let cue = p.cue.replace("~", v.en);
+  let cue = p.cue.replace("~ing", gerund(v.en)).replace("~", v.en);
   if (v2) {
-    pieces.push({ label: v2.en, form: shownForm(p.form, v2) });
-    cue = cue.replace("~", v2.en);
+    cue = cue.replace("~ing", gerund(v2.en)).replace("~", v2.en);
+    return { item, cue, pieces: [{ label: v.en, form: shownForm(p.form, v) }, { label: v2.en, form: shownForm(p.form, v2) }], answer };
   }
+  // Every form the polite and casual answers need is shown ready-made (learners never conjugate): 〜ましょう shows
+  // the ます-stem and the let's-form, 〜ましたっけ the ます-stem and the た-form. One form → just the meaning as label.
+  const used = formsUsed(p);
+  const pieces = used.map((f) => ({ label: used.length > 1 ? `${v.en} · ${FORM_SHORT[f] ?? f}` : v.en, form: shownForm(f, v) }));
   return { item, cue, pieces, answer };
 }
 

@@ -38,7 +38,20 @@ type Props = {
   look?: AvatarLook;
   /** The learner clicked Sakura (region found by a raycast on the model) */
   onPoke?: (region: PokeRegion) => void;
+  /**
+   * Research condition B (docx 20.4): the same Sakura, frozen. She settles into the neutral idle pose (arms down,
+   * hair at rest) for ~1.5 s and then stops moving: no gestures, poses, moods, blinking, eye-following or lip-sync.
+   * Taps still reach onPoke, so the spoken line plays without any gesture.
+   */
+  still?: boolean;
+  /** "perxona": frame the camera like the Perxona presenter (closer, eyes at ~40% height), so a still Sakura in
+   * condition B is the same size and position as the moving Perxona Sakura in condition A */
+  framing?: "default" | "perxona";
 };
+/** Camera for framing="perxona" (relative to the head bone height; tuned against Perxona screenshots) */
+const FRAME_PX = { target: 0.01, camera: 0.03, distance: 1.22, narrow: 0.7 };
+/** Frames of neutral idle before a still Sakura stops updating (lets the arms come down and the hair settle) */
+const STILL_SETTLE_FRAMES = 90;
 const NO_LOOK: AvatarLook = { hat: null };
 
 type FaceParts = Partial<Record<string, number>>;
@@ -109,7 +122,7 @@ const SHAPE_VISEMES: Record<MouthShape, Partial<Record<(typeof VISEMES)[number],
   X: {},
 };
 
-const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, className, look = NO_LOOK, onPoke }, ref) {
+const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, className, look = NO_LOOK, onPoke, still = false, framing = "default" }, ref) {
   const mountRef = useRef<HTMLDivElement>(null);
   const moodRef = useRef<AvatarMood>("neutral");
   const mouthRef = useRef(0);
@@ -137,23 +150,50 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
   const exprOverrideRef = useRef<Record<string, number> | null>(null);
   /** Dev only: freeze the face at raw values (VRM expressions incl. visemes, and Fcl face parts) for documentation */
   const debugFaceRef = useRef<{ expr?: Record<string, number>; parts?: Record<string, number> } | null>(null);
+  const framingRef = useRef(framing);
+  useEffect(() => {
+    framingRef.current = framing;
+    reframeRef.current();
+  }, [framing]);
+  const stillRef = useRef(still);
+  const stillFramesRef = useRef(0);
+  useEffect(() => {
+    stillRef.current = still;
+    if (still) {
+      // back to neutral, then the render loop settles and freezes
+      moodRef.current = "neutral";
+      moodSetRef.current = true;
+      poseRef.current = "idle";
+      gestureReq.current = null;
+      shapeRef.current = null;
+      mouthRef.current = 0;
+      stillFramesRef.current = 0;
+    }
+  }, [still]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [progress, setProgress] = useState(0);
 
   useImperativeHandle(ref, () => {
     const handle: AvatarHandle = {
       setMood: (m) => {
+        if (stillRef.current) return;
         moodRef.current = m;
         moodSetRef.current = true;
       },
-      setMouth: (v) => (mouthRef.current = Math.max(0, Math.min(1, v))),
-      setMouthShape: (s) => (shapeRef.current = s),
+      setMouth: (v) => {
+        if (!stillRef.current) mouthRef.current = Math.max(0, Math.min(1, v));
+      },
+      setMouthShape: (s) => {
+        if (!stillRef.current) shapeRef.current = s;
+      },
       gesture: (g) => {
+        if (stillRef.current) return;
         gestureReq.current = g;
         lastGestureRef.current = g;
       },
       // Restarted on every call, so each lesson section begins with Sakura pointing at the panel
       setPose: (p) => {
+        if (stillRef.current) return;
         poseRef.current = p;
         poseSinceRef.current = performance.now() / 1000;
       },
@@ -168,6 +208,14 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         expr: (o: Record<string, number> | null) => (exprOverrideRef.current = o),
         debugFace: (f: { expr?: Record<string, number>; parts?: Record<string, number> } | null) => (debugFaceRef.current = f),
         loadModel: (url: string) => loadModelRef.current(url),
+        // Dev: a few live values (neck, arm, spine rotation; mouth and blink) to check that a still Sakura doesn't move
+        pose: () => {
+          const v = vrmRef.current;
+          if (!v) return null;
+          const bone = (n: Parameters<typeof v.humanoid.getNormalizedBoneNode>[0]) => v.humanoid.getNormalizedBoneNode(n)?.rotation;
+          const r = (x?: number) => Math.round((x ?? 0) * 1e5) / 1e5;
+          return { neck: [r(bone("neck")?.x), r(bone("neck")?.z)], arm: r(bone("leftUpperArm")?.z), spine: r(bone("spine")?.z), aa: r(v.expressionManager?.getValue("aa") ?? 0), blink: r(v.expressionManager?.getValue("blink") ?? 0), still: stillRef.current };
+        },
         regionAt: (x: number, y: number) => regionAtRef.current(x, y),
         measureHair: () => (vrmRef.current ? measureHair(vrmRef.current) : null),
         /** Try wardrobe items without unlocking them: __sakura.look({ hat: { kind: "hat", source: "/models/Sakura_01_01_02.vrm", fitToHair: true } }) */
@@ -202,8 +250,14 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
     const frame = () => {
       const narrow = Math.max(0, 1.1 - camera.aspect);
       const headroom = hasHeadwear(lookRef.current) ? 0.06 : 0; // keep hats/buns inside the frame
-      lookTarget.set(0, headY - 0.14 + headroom, 0);
-      camera.position.set(0, headY - 0.02 + headroom, 1.55 + narrow * 0.9 + headroom * 1.5);
+      if (framingRef.current === "perxona") {
+        // Matched to the Perxona presenter's half-body camera (updateCameraFOV distance 4) on the same stage
+        lookTarget.set(0, headY + FRAME_PX.target + headroom * 0.5, 0);
+        camera.position.set(0, headY + FRAME_PX.camera + headroom * 0.5, FRAME_PX.distance + narrow * FRAME_PX.narrow + headroom);
+      } else {
+        lookTarget.set(0, headY - 0.14 + headroom, 0);
+        camera.position.set(0, headY - 0.02 + headroom, 1.55 + narrow * 0.9 + headroom * 1.5);
+      }
       camera.lookAt(lookTarget);
     };
     reframeRef.current = frame;
@@ -260,6 +314,7 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
         scene.add(loaded.scene);
         vrm = loaded;
         vrmRef.current = loaded;
+        stillFramesRef.current = 0; // a new outfit settles before a still Sakura freezes again
 
         // Frame around the head, whatever the model's height
         loaded.update(0);
@@ -392,6 +447,19 @@ const Avatar = forwardRef<AvatarHandle, Props>(function Avatar({ modelUrl, class
       const dt = Math.min(clock.getDelta(), 0.1);
       const t = clock.elapsedTime;
 
+      if (vrm && stillRef.current) {
+        // Still Sakura: neutral idle while settling, then the same frame is drawn without updating the model
+        if (stillFramesRef.current >= STILL_SETTLE_FRAMES) {
+          renderer.render(scene, camera);
+          return;
+        }
+        stillFramesRef.current++;
+        pointer.at = -10; // eyes don't follow the pointer
+        nextBlink = 99; // no blinking
+        blinkT = -1;
+        glanceUntil = 0;
+        nextGlance = Infinity;
+      }
       if (vrm) {
         const h = vrm.humanoid;
         const speaking = mouthRef.current > 0.05;

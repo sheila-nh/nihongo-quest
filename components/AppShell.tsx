@@ -9,6 +9,8 @@ import type { AppApi, ShellUser } from "./useApp";
 import ConversationView from "./ConversationView";
 import PhrasesView from "./PhrasesView";
 import HomeView from "./HomeView";
+import StudyPlanView from "./StudyPlanView";
+import type { StudyPlanDTO } from "@/lib/studyPlan";
 import BadgePopup from "./BadgePopup";
 import type { BadgeStateDTO } from "@/lib/wardrobe";
 import type { ScenarioId } from "@/lib/types";
@@ -37,6 +39,29 @@ export default function AppShell() {
 
   // After login: the home road map (also behind the logo)
   const [tab, setTab] = useState<Tab>("home");
+  // Research study: an enrolled participant who hasn't finished day 5 sees the study plan instead of Home (lib/studyPlan.ts)
+  const [studyActive, setStudyActive] = useState(false);
+  // Condition B of the latest study day started: Sakura is shown still (Avatar `still`)
+  const [studyStill, setStudyStill] = useState(false);
+  const [stillOverride, setStillOverride] = useState<boolean | null>(null);
+  /** The study status is known (until then Home shows nothing, so study participants never see the normal road map and its tips) */
+  const [studyChecked, setStudyChecked] = useState(false);
+  const studyActiveRef = useRef(false);
+  useEffect(() => {
+    studyActiveRef.current = studyActive;
+  }, [studyActive]);
+  const applyStudyPlan = useCallback((plan: StudyPlanDTO | null) => {
+    setStudyActive(!!plan?.active);
+    const latest = plan?.active ? [...plan.days].reverse().find((d) => (d.status === "started" || d.status === "done") && d.condition) : undefined;
+    setStudyStill(latest?.condition === "B");
+  }, []);
+  useEffect(() => {
+    fetch("/api/study/plan")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { plan: StudyPlanDTO | null } | null) => applyStudyPlan(d?.plan ?? null))
+      .catch(() => {})
+      .finally(() => setStudyChecked(true));
+  }, [applyStudyPlan]);
   const [user, setUser] = useState<ShellUser | null>(null);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [equipped, setEquipped] = useState<Equipped>(NOTHING_EQUIPPED);
@@ -56,6 +81,7 @@ export default function AppShell() {
   const [bubble, setBubble] = useState<string | null>("Hi! Let's practise Japanese together 🌸");
   const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const [stageCornerEl, setStageCornerEl] = useState<HTMLElement | null>(null);
+  const [stageTopEl, setStageTopEl] = useState<HTMLElement | null>(null);
   // Bumping convKey remounts ConversationView; patternToStart tells it to open a pattern practice
   const [convKey, setConvKey] = useState(0);
   const [patternToStart, setPatternToStart] = useState<string | null>(null);
@@ -183,7 +209,10 @@ export default function AppShell() {
   // What Sakura wears, as render recipes for the avatar, plus the stage background
   // Hairstyle + outfit pick the VRoid variant to load; the hat is a 3D add-on on top
   const modelUrl = modelUrlFor(equipped);
-  const usePerxona = avatarEngine === "perxona" && !!perxona;
+  // Research condition B: the same Sakura model shown still by our own renderer (Perxona can't be frozen), also with
+  // AVATAR_ENGINE=perxona; condition A and everyone else get the Perxona presenter
+  const stillNow = stillOverride ?? studyStill;
+  const usePerxona = avatarEngine === "perxona" && !!perxona && !stillNow;
   // Each uploaded Sakura look is its own Perxona avatar (accessories can't be attached at runtime there): prefer
   // "<hair>_<outfit>_<accessory>" (e.g. Sakura_01_01_02 = basic look with cat ears), then the outfit, then basic
   const modelKey = modelUrl.replace(/^.*\/|\.vrm$/g, "");
@@ -216,6 +245,8 @@ export default function AppShell() {
   const lastPokeAt = useRef(0);
   const onPoke = useCallback(
     (region: PokeRegion) => {
+      // Study participants: every tap is logged with the day and condition (behavioural sign of a social response)
+      if (studyActiveRef.current) void fetch("/api/study/event", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "tap", region }) }).catch(() => {});
       // The local avatar or the Perxona presenter: both play gestures, moods and report when they're busy
       const av = avatarRef.current ?? perxonaRef.current;
       const now = Date.now();
@@ -265,6 +296,9 @@ export default function AppShell() {
         setConvKey((k) => k + 1);
         setTab("chat");
       },
+      goHome: () => setTab("home"),
+      studyActive,
+      setStillOverride,
       openPattern: (slug: string) => {
         playerRef.current?.stop();
         setPatternToOpen(slug);
@@ -281,6 +315,7 @@ export default function AppShell() {
       say: setBubble,
       toolbarEl,
       stageCornerEl,
+      stageTopEl,
       user,
       updateUser: (u) => setUser((cur) => (cur ? { ...cur, ...u } : cur)),
       equipped,
@@ -288,7 +323,7 @@ export default function AppShell() {
       wardrobeClaimable: claimable,
       refreshWardrobe,
     }),
-    [settings, setSetting, speak, speakingId, words, saveWord, removeWord, toolbarEl, stageCornerEl, user, equipped, claimable, refreshWardrobe],
+    [settings, setSetting, speak, speakingId, words, saveWord, removeWord, toolbarEl, stageCornerEl, stageTopEl, user, equipped, claimable, refreshWardrobe, studyActive],
   );
 
   const offline = health && (!health.ollama || !health.model);
@@ -298,7 +333,7 @@ export default function AppShell() {
   const userButton = (
     <button
       onClick={() => setShowUserMenu((v) => !v)}
-      className="card flex items-center gap-2 !rounded-2xl px-2 py-1.5 sm:flex-col sm:gap-0.5 sm:px-3"
+      className="card flex items-center gap-2 !rounded-2xl px-2 py-1.5 max-sm:!border-0 max-sm:!bg-transparent max-sm:!p-1 max-sm:!shadow-none sm:flex-col sm:gap-0.5 sm:px-3"
       title={user?.email}
     >
       <span className="relative rounded-full ring-2 ring-[var(--pink)]">
@@ -376,14 +411,20 @@ export default function AppShell() {
             icon="/img/icon-learn.png"
             label="Learn"
           />
-          <HeaderTab active={tab === "words"} onClick={() => setTab("words")} icon="/img/icon-words.png" label="My words" badge={words.length || undefined} />
+          <HeaderTab active={tab === "words"} onClick={() => setTab("words")} icon="/img/icon-words.png" label="My words" shortLabel="Words" badge={words.length || undefined} />
         </nav>
 
-        <div className="hidden items-center gap-2 py-2 sm:flex">
+        {/* Settings (⚙️ popover below lg) and the profile button; on phones too, so no extra row is needed */}
+        <div className="flex items-center gap-1.5 py-1.5 sm:gap-2 sm:py-2">
           <div className="card hidden !rounded-2xl px-3 py-2 lg:block">
             <SettingsGrid settings={settings} setSetting={setSetting} />
           </div>
-          <button onClick={() => setShowSettings((v) => !v)} className="btn h-10 w-10 justify-center !px-0 lg:hidden" title="Display settings">
+          <button
+            onClick={() => setShowSettings((v) => !v)}
+            className="btn h-9 w-9 justify-center !px-0 text-xl max-sm:!border-0 max-sm:!bg-transparent max-sm:!shadow-none sm:h-10 sm:w-10 sm:text-base lg:hidden"
+            title="Display settings"
+            aria-expanded={showSettings}
+          >
             ⚙️
           </button>
           <div className="relative">
@@ -399,33 +440,19 @@ export default function AppShell() {
         )}
       </header>
 
-      {/* ── Phones: profile + display switches in one card (the header has no room for them) ── */}
-      <div className="relative z-10 px-3 pt-2.5 sm:hidden">
-        <div className="card flex items-center gap-2.5 !rounded-2xl py-1.5 pl-1.5 pr-2.5">
-          <div className="relative shrink-0 [&>button]:!border-0 [&>button]:!shadow-none">
-            {userButton}
-            {userMenu && <div className="absolute left-0 top-full z-30 [&>div]:left-0 [&>div]:right-auto">{userMenu}</div>}
-          </div>
-          <div className="h-10 w-px shrink-0 bg-[var(--line)]" />
-          <div className="min-w-0 flex-1">
-            <SettingsGrid settings={settings} setSetting={setSetting} compact />
-          </div>
-        </div>
-      </div>
-
       {/* ── Mode bar ── */}
-      <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 sm:gap-3 sm:px-5 sm:pt-2">
+      <div className={`items-center gap-1.5 px-3 pt-2 sm:flex sm:flex-wrap sm:gap-3 sm:px-5 sm:pt-2 ${learning ? "flex" : "hidden"}`}>
         {/* Yasashii Phrase is the main feature, so it comes first */}
         <ModeButton active={tab === "phrases"} onClick={() => setTab("phrases")} img="/img/mode-phrase" label="Yasashii Phrase" tint="pink" phoneHidden={!learning} />
-        <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />
+        {!studyActive && <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />}
         {/* Views portal their own controls (topic picker, progress…) in here */}
-        <div ref={setToolbarEl} className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 empty:hidden sm:basis-0" />
+        <div ref={setToolbarEl} className="flex min-w-0 flex-1 basis-0 items-center gap-2 empty:hidden sm:flex-wrap" />
       </div>
 
       {/* ── Stage + content ── */}
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3 sm:gap-4 sm:px-5 sm:pb-5 md:flex-row">
         <section
-          className="card stage relative h-[30dvh] min-h-[200px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:w-[44%] md:max-w-[620px]"
+          className="card stage relative h-[40dvh] min-h-[220px] shrink-0 overflow-hidden md:h-auto md:min-h-0 md:w-[44%] md:max-w-[620px]"
           style={bgLook ? { background: `url(${bgLook.image}) center 40% / cover no-repeat, ${bgLook.placeholder}` } : undefined}
         >
           {usePerxona ? (
@@ -444,7 +471,7 @@ export default function AppShell() {
               }}
               onPoke={onPoke}
             />
-          ) : avatarEngine === "perxona" && perxonaPaused ? (
+          ) : avatarEngine === "perxona" && perxonaPaused && !stillNow ? (
             // Perxona is off (credits used up or paused): no avatar, no Perxona calls; voice and chat still work
             <div className="absolute inset-0 flex items-center justify-center p-6">
               <div className="max-w-[17rem] rounded-2xl border-[1.5px] border-[var(--outline)]/40 bg-white/90 px-4 py-3 text-center shadow-md">
@@ -458,7 +485,7 @@ export default function AppShell() {
               </div>
             </div>
           ) : (
-            <Avatar ref={avatarRef} className="absolute inset-0" look={look} modelUrl={equippedKnown ? modelUrl : undefined} onPoke={onPoke} />
+            <Avatar ref={avatarRef} className="absolute inset-0" look={look} modelUrl={equippedKnown ? modelUrl : undefined} onPoke={onPoke} still={stillNow} framing={avatarEngine === "perxona" ? "perxona" : "default"} />
           )}
           {bgLook && bgMissing && (
             <div className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/70 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--muted)]">
@@ -480,6 +507,8 @@ export default function AppShell() {
             </div>
           )}
           <div ref={setStageCornerEl} className="absolute bottom-3 right-3 z-10 empty:hidden" />
+          {/* Top-right slot (phones: the pattern's level), opposite Sakura's speech bubble */}
+          <div ref={setStageTopEl} className="absolute right-3 top-3 z-10 flex flex-col items-end gap-1 empty:hidden" />
           <div className="pointer-events-none absolute bottom-3 left-3 rounded-full border-[1.5px] border-white/80 bg-[var(--accent)]/90 px-3 py-1 text-xs font-bold text-white shadow">
             🌸 さくら Sakura {speakingId ? <span className="ml-1 hidden animate-pulse sm:inline">♪ 話し中</span> : ""}
           </div>
@@ -509,7 +538,7 @@ export default function AppShell() {
               }}
             />
           )}
-          {tab === "home" && <HomeView api={api} />}
+          {tab === "home" && studyChecked && (studyActive ? <StudyPlanView api={api} onPlan={applyStudyPlan} /> : <HomeView api={api} />)}
           {tab === "phrases" && <PhrasesView key={phrasesKey} api={api} initialSlug={patternToOpen} onOpened={() => setPatternToOpen(null)} />}
           {tab === "words" && <WordsView api={api} />}
           {tab === "profile" && <ProfileView api={api} />}
@@ -529,23 +558,24 @@ function Logo({ onClick }: { onClick: () => void }) {
   );
 }
 
-function HeaderTab({ active, onClick, icon, label, badge }: { active: boolean; onClick: () => void; icon: string; label: string; badge?: number }) {
+function HeaderTab({ active, onClick, icon, label, shortLabel, badge }: { active: boolean; onClick: () => void; icon: string; label: string; shortLabel?: string; badge?: number }) {
   return (
     <button
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 border-b-[3px] px-2.5 text-sm font-bold transition sm:px-5 sm:text-base ${
+      className={`flex shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-sm font-bold transition sm:gap-1.5 sm:px-5 sm:text-base ${
         active ? "border-[var(--toggle)] bg-[var(--sky-soft)] text-[var(--fg)]" : "border-transparent text-[var(--muted)] hover:text-[var(--fg)]"
       }`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- static tab icon */}
-      <img src={icon} alt="" className={`h-8 w-auto transition sm:h-10 ${active ? "" : "opacity-75 grayscale-[35%]"}`} />
-      <span className="whitespace-nowrap">{label}</span>
+      <img src={icon} alt="" className={`h-7 w-auto transition sm:h-10 ${active ? "" : "opacity-75 grayscale-[35%]"}`} />
+      <span className="whitespace-nowrap sm:hidden">{shortLabel ?? label}</span>
+      <span className="hidden whitespace-nowrap sm:inline">{label}</span>
       {badge !== undefined && <span className="rounded-full bg-[var(--accent-soft)] px-1.5 text-xs text-[var(--accent)]">{badge}</span>}
     </button>
   );
 }
 
-/** Mode button: badge (full colour when active, desaturated otherwise) from sm up; a wide coloured pill on phones */
+/** Mode button: badge (full colour when active, desaturated otherwise) from sm up; a small icon square on phones, sharing the toolbar row */
 function ModeButton({ active, onClick, img, label, tint, phoneHidden }: { active: boolean; onClick: () => void; img: string; label: string; tint: "sky" | "pink"; phoneHidden?: boolean }) {
   const on = tint === "sky" ? "bg-[var(--sky)]" : "bg-[var(--pink)]";
   const off = tint === "sky" ? "bg-[var(--sky-soft)]" : "bg-[var(--accent-soft)]";
@@ -554,13 +584,14 @@ function ModeButton({ active, onClick, img, label, tint, phoneHidden }: { active
       <button
         onClick={onClick}
         aria-pressed={active}
-        className={`${phoneHidden ? "hidden" : "flex"} h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border-[1.5px] px-2 text-[15px] font-bold transition sm:hidden ${
-          active ? `${on} border-[var(--outline)] text-[var(--fg)] shadow-[0_2px_0_rgb(91_67_57/0.22)]` : `${off} border-[var(--outline)]/35 text-[var(--muted)]`
+        aria-label={label}
+        title={label}
+        className={`${phoneHidden ? "hidden" : "flex"} h-10 w-10 shrink-0 items-center justify-center rounded-xl border-[1.5px] transition sm:hidden ${
+          active ? `${on} border-[var(--outline)] shadow-[0_2px_0_rgb(91_67_57/0.22)]` : `${off} border-[var(--outline)]/35`
         }`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- static badge used as the pill's icon */}
-        <img src={`${img}${active ? "" : "-off"}.png`} alt="" className="-my-2 h-9 w-auto shrink-0" />
-        <span className="truncate">{label}</span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- static badge used as the button's icon */}
+        <img src={`${img}${active ? "" : "-off"}.png`} alt="" className="h-9 w-auto shrink-0" />
       </button>
       <button
         onClick={onClick}

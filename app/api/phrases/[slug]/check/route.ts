@@ -6,6 +6,7 @@ import { render } from "@/lib/japanese";
 import { buildDrill, checkAnswer } from "@/lib/phrases";
 import { sanitizeSettings } from "@/lib/settings";
 import type { CheckDTO } from "@/lib/phraseTypes";
+import { logStudyEvent } from "@/lib/studyLog";
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
   const userId = await currentUserId();
@@ -30,6 +31,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
       const [expected, other] = await Promise.all([render(result.expected), render(result.other)]);
       const prev = await prisma.patternProgress.findUnique({ where: { userId_patternId: { userId, patternId: p.id } } });
       const dto: CheckDTO = { ...result, almost: true, match, rendered: { expected, other }, attempts: prev?.attempts ?? 0, correctCount: prev?.correct ?? 0 };
+      await logStudyEvent(userId, "drill", { slug, item: body.item, correct: false, spoken: true, almost: true });
       return Response.json(dto);
     }
   }
@@ -40,6 +42,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
       update: { attempts: { increment: 1 }, correct: { increment: result.correct ? 1 : 0 }, lastPracticed: new Date() },
     }),
     recordActivity(userId, "drills"),
+    logStudyEvent(userId, "drill", { slug, item: body.item, correct: result.correct, spoken: !!body.spoken, almost: false }),
   ]);
   const [expected, other] = await Promise.all([render(result.expected), render(result.other)]);
   const dto: CheckDTO = { ...result, rendered: { expected, other }, attempts: progress.attempts, correctCount: progress.correct };

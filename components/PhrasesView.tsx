@@ -10,17 +10,11 @@ import type { MatchResult } from "@/lib/match";
 import JpText from "./JpText";
 import Formula from "./Formula";
 import MixedText from "./MixedText";
+import Confetti from "./Confetti";
+import { isPhone } from "@/lib/device";
 import { Seg } from "./AppShell";
 import type { AppApi } from "./useApp";
-import {
-  LEARNED_AT,
-  LEVEL_NAMES,
-  SLOT_LABELS,
-  type CheckDTO,
-  type DrillDTO,
-  type PatternDetail,
-  type PatternSummary,
-} from "@/lib/phraseTypes";
+import { LEARNED_AT, LEVEL_NAMES, SLOT_LABELS, type CheckDTO, type DrillDTO, type PatternDetail, type PatternSummary, type Rendered } from "@/lib/phraseTypes";
 
 /** Plain-text title for the <select> (options can't hold furigana): "〜をください (~o kudasai)" */
 const titleText = (p: PatternSummary, s: { scriptMode: string }) =>
@@ -37,12 +31,14 @@ export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppAp
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Refresh the list (and progress) whenever we come back to it
-    if (slug) return;
+    // Refresh the list (and progress) whenever we come back to it; also load it once when a pattern was opened
+    // directly (from the home road map), for the "Next pattern" button
+    if (slug && list) return;
     fetch("/api/phrases")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then(setList)
       .catch((e) => setError(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch when leaving a pattern, not when the list itself changes
   }, [slug]);
 
   /** Keep the picker's ⭐ marks current while drilling */
@@ -60,9 +56,7 @@ export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppAp
           onChange={(e) => setSlug(e.target.value || null)}
           className="min-w-0 flex-1 cursor-pointer bg-transparent py-1 pr-1 font-bold outline-none sm:max-w-[22rem]"
         >
-          <option value="">
-            📚 All patterns · ⭐ {learned}/{list.length}
-          </option>
+          <option value="">{isPhone() ? `📚 All ⭐${learned}/${list.length}` : `📚 All patterns · ⭐ ${learned}/${list.length}`}</option>
           {levels.map((lv) => (
             <optgroup key={lv} label={`Level ${lv} · ${LEVEL_NAMES[lv]?.name ?? ""}`}>
               {list
@@ -77,7 +71,31 @@ export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppAp
           ))}
         </select>
       </label>
-      <Seg value={api.settings.register} onChange={(v) => api.setSetting("register", v)} options={[["polite", "Polite"], ["casual", "Casual"]]} />
+      {/* Register: buttons from sm up, a small dropdown on phones (one toolbar row with the mode icons); fixed to polite in the study */}
+      {!api.studyActive && (
+        <>
+          <div className="hidden sm:block">
+            <Seg
+              value={api.settings.register}
+              onChange={(v) => api.setSetting("register", v)}
+              options={[
+                ["polite", "Polite"],
+                ["casual", "Casual"],
+              ]}
+            />
+          </div>
+          <label className="card flex h-10 shrink-0 items-center !rounded-xl px-2 text-sm font-bold sm:hidden" title="Polite or casual style">
+            <select
+              value={api.settings.register}
+              onChange={(e) => api.setSetting("register", e.target.value as "polite" | "casual")}
+              className="cursor-pointer bg-transparent outline-none"
+            >
+              <option value="polite">Polite</option>
+              <option value="casual">Casual</option>
+            </select>
+          </label>
+        </>
+      )}
     </>
   );
 
@@ -85,7 +103,18 @@ export default function PhrasesView({ api, initialSlug, onOpened }: { api: AppAp
     <>
       {api.toolbarEl && toolbar && createPortal(toolbar, api.toolbarEl)}
       {slug ? (
-        <PatternView key={slug} slug={slug} api={api} onBack={() => setSlug(null)} onProgress={onProgress} />
+        <PatternView
+          key={slug}
+          slug={slug}
+          api={api}
+          onBack={() => setSlug(null)}
+          onProgress={onProgress}
+          next={(() => {
+            const i = (list ?? []).findIndex((x) => x.slug === slug);
+            const n = i >= 0 ? list![i + 1] : undefined;
+            return n ? { slug: n.slug, title: n.title, onOpen: () => setSlug(n.slug) } : null;
+          })()}
+        />
       ) : (
         <div className="scroll-soft min-h-0 flex-1 overflow-y-auto px-4 py-5">
           <div className="mx-auto max-w-3xl space-y-6">
@@ -160,19 +189,25 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Roughly how long a line takes to read when the voice is off */
 const readingMs = (text: string) => Math.max(1400, text.length * (/[\u3040-\u9fff]/.test(text) ? 160 : 60));
 
+/** The pattern after this one in the course order, for the "Next pattern" button */
+type NextPattern = { slug: string; title: string; onOpen: () => void } | null;
+
 function PatternView({
   slug,
   api,
   onBack,
   onProgress,
+  next,
 }: {
   slug: string;
   api: AppApi;
   onBack: () => void;
   onProgress: (slug: string, correct: number) => void;
+  next: NextPattern;
 }) {
   const { settings } = api;
   const reg = settings.register;
+  const phone = isPhone();
   const [p, setP] = useState<PatternDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Lesson: sections appear one by one while Sakura explains them
@@ -186,7 +221,7 @@ function PatternView({
     apiRef.current = api;
   });
 
-  const steps = useMemo(() => (p ? buildLesson(p, reg, settings.speakMode) : []), [p, reg, settings.speakMode]);
+  const steps = useMemo(() => (p ? buildLesson(p, reg) : []), [p, reg]);
 
   const play = async (lesson: LessonStep[]) => {
     const run = ++runRef.current;
@@ -215,7 +250,12 @@ function PatternView({
       prefetch(lesson[i + 1]);
       for (const line of st.lines) {
         if (run !== runRef.current) return;
-        if (voice) await a().speak(line.text, { lang: line.lang, mood: "happy", id: "lesson" });
+        if (voice)
+          await a().speak(line.text, {
+            lang: line.lang,
+            mood: "happy",
+            id: "lesson",
+          });
         else await sleep(readingMs(line.text));
       }
       await sleep(300);
@@ -233,7 +273,7 @@ function PatternView({
     setRevealed(Infinity);
     setPlaying(false);
     setCurrent(null);
-    api.say(api.settings.speakMode ? "Your turn! Tap 🎤 and say the phrase" : "Your turn! Make the phrase in the box ✍️");
+    api.say("Your turn! Tap 🎤 and say the phrase (or type it) ✨");
   };
 
   useEffect(() => {
@@ -242,7 +282,7 @@ function PatternView({
       .then((d: PatternDetail) => {
         setP(d);
         // First visit to a pattern: Sakura walks through it. Afterwards everything shows at once (▶ Explain again replays it)
-        if (d.attempts === 0) void play(buildLesson(d, apiRef.current.settings.register, apiRef.current.settings.speakMode));
+        if (d.attempts === 0) void play(buildLesson(d, apiRef.current.settings.register));
         else api.say(`「${d.title}」(${d.titleRendered.romaji}) — ${d.meaning}. Tap ▶ if you want me to explain again ✨`);
       })
       .catch((e) => setError(e.message));
@@ -270,40 +310,64 @@ function PatternView({
     const i = steps.findIndex((st) => st.section === section);
     return i < 0 || i < revealed;
   };
-  const focus = (section: LessonSection) =>
-    `pop transition-shadow ${current === section ? "ring-2 ring-[var(--accent)]/60 ring-offset-2" : ""}`;
+  const focus = (section: LessonSection) => `pop transition-shadow ${current === section ? "ring-2 ring-[var(--accent)]/60 ring-offset-2" : ""}`;
   const stepNo = Math.min(revealed, steps.length);
 
   return (
     <div ref={scrollRef} className="scroll-soft min-h-0 flex-1 overflow-y-auto px-4 py-5">
       <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={onBack} className="btn">
-            ← All patterns
-          </button>
-          <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-xs font-bold">
-            Level {p.level} · {LEVEL_NAMES[p.level]?.name}
-          </span>
-          <button
-            onClick={() => api.setSetting("speakMode", !settings.speakMode)}
-            className="btn ml-auto"
-            title={settings.speakMode ? "Switch to typing answers" : "Switch back to speaking answers"}
-          >
-            {settings.speakMode ? "🙊 I can't speak now" : "🎤 I can speak now"}
-          </button>
-          {!playing && (
-            <button onClick={() => void play(steps)} className="btn btn-pink" title="Sakura explains this pattern step by step">
-              ▶ Explain again
+        {phone ? (
+          <>
+            {/* Phones: no control row. Back is a slim link at the top left of the lesson, the level and ▶ Explain sit on
+                Sakura's stage (right side; the walkthrough pill takes the Explain spot while it plays), and
+                each question offers both speaking and typing */}
+            {/* Back as a slim breadcrumb at the top left: where people expect it, about one line of text */}
+            <button onClick={onBack} className="-mt-1 flex items-center gap-1 text-xs font-bold text-[var(--muted)] hover:text-[var(--accent)]">
+              ← All patterns
             </button>
-          )}
-        </div>
+            {api.stageTopEl &&
+              createPortal(
+                <span
+                  className="pop rounded-full border-[1.5px] border-white/80 bg-white/90 px-2.5 py-0.5 text-xs font-bold shadow backdrop-blur"
+                  title={LEVEL_NAMES[p.level]?.name}
+                >
+                  Level {p.level} · {LEVEL_NAMES[p.level]?.name}
+                </span>,
+                api.stageTopEl,
+              )}
+            {!playing &&
+              api.stageCornerEl &&
+              createPortal(
+                <button onClick={() => void play(steps)} className="btn btn-pink pop h-9 shadow-md max-sm:!px-3 max-sm:text-sm" title="Sakura explains this pattern step by step">
+                  ▶ Explain again
+                </button>,
+                api.stageCornerEl,
+              )}
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={onBack} className="btn">
+              ← All patterns
+            </button>
+            <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-xs font-bold">
+              Level {p.level} · {LEVEL_NAMES[p.level]?.name}
+            </span>
+            {!playing && (
+              <button onClick={() => void play(steps)} className="btn btn-pink ml-auto" title="Sakura explains this pattern step by step">
+                ▶ Explain again
+              </button>
+            )}
+          </div>
+        )}
 
         {playing &&
           api.stageCornerEl &&
           // Walkthrough status floats on Sakura's stage (bottom-right), so it never covers the lesson
           createPortal(
             <div className="pop flex items-center gap-2 rounded-full border-[1.5px] border-white/80 bg-white/90 py-1 pl-3 pr-1 text-xs font-semibold text-[var(--muted)] shadow backdrop-blur">
-              <span className="animate-pulse" title="Sakura is explaining…">🎓</span>
+              <span className="animate-pulse" title="Sakura is explaining…">
+                🎓
+              </span>
               <span className="flex gap-0.5" aria-label={`Sakura is explaining: step ${stepNo} of ${steps.length}`}>
                 {steps.map((st, i) => (
                   <span key={st.section} className={`h-1.5 w-3 rounded-full ${i < stepNo ? "bg-[var(--accent)]" : "bg-[var(--line)]"}`} />
@@ -328,10 +392,25 @@ function PatternView({
               <Formula template={reg === "polite" ? p.politeTemplate : p.casualTemplate} parts={p.formulaParts} settings={settings} />
             </div>
           )}
-          {shown("note") && p.note && (
-            <p data-section="note" className={`mt-3 rounded-xl px-1 text-sm text-[var(--muted)] ${focus("note")}`}>
-              💡 <MixedText segments={p.noteRendered} settings={settings} />
-            </p>
+          {/* 💡 the general note, then the other register (the pink box shows the chosen one) with an example */}
+          {shown("note") && (
+            <div data-section="note" className={`mt-3 space-y-1.5 rounded-xl px-1 text-sm text-[var(--muted)] ${focus("note")}`}>
+              {p.note && (
+                <p>
+                  💡 <MixedText segments={p.noteRendered} settings={settings} />
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold">{reg === "polite" ? "💬 With friends (casual):" : "🙇 Polite (shops, work, people you don't know):"}</span>
+                <Formula template={reg === "polite" ? p.casualTemplate : p.politeTemplate} parts={p.formulaParts} settings={settings} small />
+              </div>
+              {p.examples[0] && (
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span>e.g.</span>
+                  <JpText {...p.examples[0].rendered[reg === "polite" ? "casual" : "polite"]} settings={settings} size="sm" />
+                </div>
+              )}
+            </div>
           )}
         </section>
 
@@ -339,7 +418,7 @@ function PatternView({
           <section className="space-y-2">
             <h2 className="flex flex-wrap items-baseline gap-2 font-bold">
               📝 Examples
-              {settings.speakMode && <span className="text-xs font-semibold text-[var(--muted)]">🔊 listen, then 🎤 repeat after Sakura</span>}
+              <span className="text-xs font-semibold text-[var(--muted)]">🔊 listen, then 🎤 repeat after Sakura</span>
             </h2>
             {p.examples.map((ex, i) => {
               if (!shown(`ex${i}`)) return null;
@@ -353,7 +432,7 @@ function PatternView({
                   </div>
                   <div className="flex items-start gap-2">
                     <SpeakButton playing={api.speakingId === id} onClick={() => void api.speak(text, { id, mood: "happy" })} />
-                    {settings.speakMode && <ShadowExample api={api} target={text} />}
+                    <ShadowExample api={api} target={text} />
                   </div>
                 </div>
               );
@@ -363,7 +442,7 @@ function PatternView({
 
         {shown("drill") && (
           <div data-section="drill" className={`space-y-5 rounded-2xl ${focus("drill")}`}>
-            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} />
+            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} next={next} />
 
             <section className="flex flex-col items-center gap-2 rounded-2xl border-[1.5px] border-dashed border-[var(--sky)] bg-[var(--sky-soft)]/60 p-5 text-center">
               <p className="text-sm text-[var(--muted)]">Ready to use it for real? Sakura will set up situations from daily life in Japan.</p>
@@ -439,6 +518,8 @@ function ShadowExample({ api, target }: { api: AppApi; target: string }) {
 
 /** Items already shown this round, per pattern — kept for the browser session so leaving and coming back continues the round */
 const seenKey = (slug: string) => `drill-seen:${slug}`;
+/** Questions per drill round */
+const ROUND = 5;
 function readSeen(slug: string): string[] {
   try {
     const v = JSON.parse(sessionStorage.getItem(seenKey(slug)) ?? "[]");
@@ -461,6 +542,7 @@ function Drill({
   initialCorrect,
   templates,
   onProgress,
+  next,
 }: {
   slug: string;
   api: AppApi;
@@ -468,6 +550,7 @@ function Drill({
   /** Polite and casual templates: their fixed parts (をください…) help speech recognition hear the ending */
   templates: string[];
   onProgress: (correct: number) => void;
+  next: NextPattern;
 }) {
   const { settings } = api;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -481,11 +564,15 @@ function Drill({
   const [checking, setChecking] = useState(false);
   const [explanation, setExplanation] = useState<string | null>(null);
   const [explaining, setExplaining] = useState(false);
+  // Drills come in rounds of ROUND questions with a results card, so practice has an end point (also after "learned")
+  const [round, setRound] = useState<{ expected: Rendered; text: string; correct: boolean }[]>([]);
+  const [summary, setSummary] = useState(false);
+  const [confetti, setConfetti] = useState(0);
   const [correct, setCorrect] = useState(initialCorrect);
   const [error, setError] = useState<string | null>(null);
-  /** "That's not what I said": type this one question even in speak mode */
+  /** Every question starts with the mic; "⌨️ Type this one" switches this question to typing ("🎤 Say it instead" back) */
   const [typeThis, setTypeThis] = useState(false);
-  const speakMode = settings.speakMode && !typeThis;
+  const speakMode = !typeThis;
 
   const load = (exclude?: string) => {
     const seen = readSeen(slug);
@@ -506,7 +593,6 @@ function Drill({
         explainRun.current++; // stop reading an explanation from the previous drill
         voice.setError(null);
         // Focus only for the next drill (not on first load: that scrolls the page and opens the phone keyboard)
-        if (exclude && !api.settings.speakMode) setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
       })
       .catch((e) => setError(e.message));
   };
@@ -536,6 +622,7 @@ function Drill({
       }
       setCorrect(r.correctCount);
       onProgress(r.correctCount);
+      setRound((rs) => [...rs, { expected: r.rendered.expected, text: r.expected, correct: r.correct }]);
       api.refreshWardrobe(); // a badge (and a new wardrobe item) may have unlocked
       api.setMood(r.correct ? "happy" : "relaxed");
       api.gesture(r.correct ? CELEBRATIONS[Math.floor(Math.random() * CELEBRATIONS.length)] : "tilt");
@@ -557,7 +644,10 @@ function Drill({
     // Hint speech recognition with the given verb/noun and the formula's fixed parts (both are on screen already),
     // never the full answer. Without the ending, learner speech came back as お箸をプラス instead of お箸をください.
     const given = drill.pieces.map((pc) => pc.rendered.ruby.map((r) => r.text).join(""));
-    const fixed = templates.flatMap((t) => t.split(/\{\w+\}/)).map((x) => x.trim()).filter(Boolean);
+    const fixed = templates
+      .flatMap((t) => t.split(/\{\w+\}/))
+      .map((x) => x.trim())
+      .filter(Boolean);
     const prompt = [...new Set([...given, ...fixed])].join(" ");
     const r = await voice.record({ prompt });
     if (!r) return;
@@ -581,7 +671,11 @@ function Drill({
       if (run !== explainRun.current) return;
       const next = lines[i + 1];
       if (next) api.prefetchSpeech(next.text, next.lang);
-      await api.speak(line.text, { lang: line.lang, mood: "relaxed", id: "explain" });
+      await api.speak(line.text, {
+        lang: line.lang,
+        mood: "relaxed",
+        id: "explain",
+      });
     }
   };
 
@@ -609,18 +703,94 @@ function Drill({
   };
 
   const final = result && !result.almost ? result : null;
+  const roundDone = round.length >= ROUND;
+  const roundScore = round.filter((r) => r.correct).length;
+  const learnedThisRound = initialCorrect < LEARNED_AT && correct >= LEARNED_AT;
+
+  /** After an answer: the next question, or the results card once the round is full */
+  const goNext = () => {
+    if (!drill) return;
+    if (!roundDone) return void load(drill.item);
+    api.stopSpeaking();
+    setSummary(true);
+    const perfect = roundScore === ROUND;
+    api.setMood("happy");
+    api.gesture(perfect ? "cheer" : roundScore >= 3 ? "clap" : "nod");
+    api.say(
+      perfect
+        ? `パーフェクト！ ${ROUND}/${ROUND} — amazing! 🎉`
+        : roundScore >= 3
+          ? `いいね！ ${roundScore}/${ROUND}. One more round makes it stick ✨`
+          : `${roundScore}/${ROUND} — that's how we learn! Let's try another round 🌸`,
+    );
+    if (perfect || learnedThisRound) setConfetti((n) => n + 1);
+  };
+
+  const anotherRound = () => {
+    setRound([]);
+    setSummary(false);
+    void load(drill?.item);
+  };
 
   return (
     <section className="space-y-3 rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5">
       <div className="flex items-center">
-        <h2 className="font-bold">{settings.speakMode ? "🎤 Your turn" : "✍️ Your turn"}</h2>
-        <span className="ml-auto flex items-center gap-2 text-xs text-[var(--muted)]">
-          {correct >= LEARNED_AT ? "⭐ Learned!" : `${correct}/${LEARNED_AT} correct`}
-          <Progress correct={correct} />
+        <h2 className="font-bold">{speakMode ? "🎤 Your turn" : "✍️ Your turn"}</h2>
+        <span className="ml-auto flex items-center gap-3 text-xs text-[var(--muted)]">
+          <span className="flex items-center gap-1" title={`Question ${Math.min(round.length + (summary ? 0 : 1), ROUND)} of ${ROUND} in this round`}>
+            Round
+            {Array.from({ length: ROUND }, (_, i) => (
+              <span
+                key={i}
+                className={`h-2.5 w-2.5 rounded-full border ${
+                  i < round.length ? (round[i].correct ? "border-[var(--accent)] bg-[var(--accent)]" : "border-[var(--muted)] bg-[var(--line)]") : "border-[var(--line)] bg-white"
+                }`}
+              />
+            ))}
+          </span>
+          <span className="flex items-center gap-1.5" title={`${LEARNED_AT} correct answers in total = learned`}>
+            {correct >= LEARNED_AT ? "⭐ Learned" : `${correct}/${LEARNED_AT}`}
+            {correct < LEARNED_AT && <Progress correct={correct} />}
+          </span>
         </span>
       </div>
       {error && <p className="text-sm text-red-500">{error}</p>}
-      {drill && (
+      {confetti > 0 && <Confetti key={confetti} />}
+      {summary && (
+        <div className="pop space-y-3 rounded-2xl bg-gradient-to-b from-[#fff0f5] to-white p-4 text-center">
+          <p className="text-3xl">{roundScore === ROUND ? "🎉" : roundScore >= 3 ? "🌸" : "💪"}</p>
+          <p className="text-lg font-extrabold text-[var(--accent)]">Round complete!</p>
+          <p className="text-sm font-semibold">
+            {roundScore} / {ROUND} correct
+          </p>
+          {learnedThisRound && <p className="text-sm font-bold text-[var(--accent)]">⭐ Pattern learned!</p>}
+          <ol className="mx-auto max-w-sm space-y-1.5 text-left">
+            {round.map((r, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm">
+                <span className={r.correct ? "text-[var(--accent)]" : "text-[var(--muted)]"}>{r.correct ? "✓" : "✗"}</span>
+                <JpText {...r.expected} settings={settings} size="sm" />
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap justify-center gap-2 pt-1">
+            <button onClick={anotherRound} className="btn-primary">
+              🔁 Another round
+            </button>
+            <button onClick={() => api.practisePattern(slug)} className="btn-primary btn-pink">
+              💬 Practise in a conversation
+            </button>
+            {next && (
+              <button onClick={next.onOpen} className="btn">
+                ▶ Next pattern: <span className="jp">{next.title}</span>
+              </button>
+            )}
+            <button onClick={api.goHome} className="btn">
+              🗺️ Road map
+            </button>
+          </div>
+        </div>
+      )}
+      {drill && !summary && (
         <>
           <p className="text-lg">
             Say: <b>“{drill.cue}”</b>
@@ -637,11 +807,18 @@ function Drill({
           {speakMode ? (
             <div className="flex flex-wrap items-center gap-3">
               {final ? (
-                <button onClick={() => void load(drill.item)} className="btn-primary">
-                  Next →
+                <button onClick={goNext} className="btn-primary">
+                  {roundDone ? "See results 🎉" : "Next →"}
                 </button>
               ) : (
-                <MicButton size="lg" state={checking ? "transcribing" : voice.state} level={voice.level} onStart={() => void sayIt()} onStop={voice.stop} label={`Say it (${settings.register})`} />
+                <MicButton
+                  size="lg"
+                  state={checking ? "transcribing" : voice.state}
+                  level={voice.level}
+                  onStart={() => void sayIt()}
+                  onStop={voice.stop}
+                  label={`Say it (${settings.register})`}
+                />
               )}
               {!final && (
                 <button onClick={typeInstead} className="text-xs font-semibold text-[var(--muted)] underline underline-offset-2 hover:text-[var(--fg)]">
@@ -653,7 +830,7 @@ function Drill({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (final) void load(drill.item);
+                if (final) goNext();
                 else void check(answer, false);
               }}
               className="flex gap-2"
@@ -668,7 +845,7 @@ function Drill({
               />
               {final ? (
                 <button type="submit" className="btn-primary">
-                  Next →
+                  {roundDone ? "See results 🎉" : "Next →"}
                 </button>
               ) : (
                 <button type="submit" disabled={!answer.trim() || checking} className="btn-primary">
@@ -676,6 +853,11 @@ function Drill({
                 </button>
               )}
             </form>
+          )}
+          {!speakMode && !final && (
+            <button onClick={() => setTypeThis(false)} className="text-xs font-semibold text-[var(--muted)] underline underline-offset-2 hover:text-[var(--fg)]">
+              🎤 Say it instead
+            </button>
           )}
           {voice.error && <p className="text-sm text-red-500">{voice.error}</p>}
 

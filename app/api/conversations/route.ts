@@ -6,6 +6,7 @@ import { SCENARIOS } from "@/lib/scenarios";
 import { toConversationDTO, toMessageDTO } from "@/lib/conversations";
 import { nextTutorTurn } from "@/lib/tutor";
 import { missionById, missionDTO, missionGroupFor, openingReply, pickMission } from "@/lib/missionEngine";
+import { allowedStudySlugs, studyMissionFor } from "@/lib/studyPlan";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -46,9 +47,17 @@ export async function POST(req: Request) {
   if (body.patternSlug && !pattern) return Response.json({ error: "Unknown pattern" }, { status: 404 });
   const scenario = SCENARIOS.some((s) => s.id === body.scenario) ? body.scenario! : settings.scenario;
 
+  // During the study only the study patterns of the days started so far can be practised (topics open after day 5)
+  const allowed = await allowedStudySlugs(userId);
+  if (allowed && (!pattern || !allowed.has(pattern.slug))) {
+    return Response.json({ error: "During the study, this opens after you finish day 5." }, { status: 403 });
+  }
+
   // Roleplay topics and pattern practice are guided missions; Free talk and Ask Sakura stay open-ended
   const group = missionGroupFor(scenario, pattern?.slug);
-  const mission = previous ? missionById(previous.missionId) : group ? await pickMission(userId, group) : null;
+  // Study participants always get the pattern's fixed scenario (the same for everyone)
+  const studyMission = pattern && !previous ? await studyMissionFor(userId, pattern.slug) : null;
+  const mission = previous ? missionById(previous.missionId) : studyMission ? missionById(studyMission) : group ? await pickMission(userId, group) : null;
   const conv = await prisma.conversation.create({
     data: {
       userId,

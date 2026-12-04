@@ -10,7 +10,7 @@ import { missionTurn } from "@/lib/missionEngine";
 export async function POST(req: Request) {
   const userId = await currentUserId();
   if (!userId) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { conversationId?: string; text?: string; hintLevel?: number; responseMs?: number };
+  const body = (await req.json().catch(() => ({}))) as { conversationId?: string; text?: string; hintLevel?: number; responseMs?: number; spoken?: boolean };
   const text = body.text?.trim().slice(0, 1000);
   if (!body.conversationId || !text) return Response.json({ error: "conversationId and text are required" }, { status: 400 });
 
@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     if (conv.missionId) {
       const hintLevel = Number.isInteger(body.hintLevel) ? Math.min(3, Math.max(1, body.hintLevel!)) : 1;
       const responseMs = Number.isFinite(body.responseMs) && body.responseMs! >= 0 ? Math.min(Math.round(body.responseMs!), 3_600_000) : null;
-      const r = await missionTurn(conv, sanitizeSettings(conv.user.settings), { text, hintLevel, responseMs });
+      const r = await missionTurn(conv, sanitizeSettings(conv.user.settings), { text, hintLevel, responseMs, spoken: typeof body.spoken === "boolean" ? body.spoken : undefined });
       return Response.json({ userMessage: toMessageDTO(userMsg), message: toMessageDTO(r.message), mission: r.mission });
     }
     const msg = await nextTutorTurn(conv, sanitizeSettings(conv.user.settings));

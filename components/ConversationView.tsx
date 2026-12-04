@@ -18,6 +18,7 @@ import type { ChatMessage, ScenarioId, TutorReply } from "@/lib/types";
 import type { MissionDTO, MissionProgressDTO } from "@/lib/missionTypes";
 import { HINT_CHIPS_AFTER, HINT_EXAMPLE_AFTER, MissionCard, MissionResult, Stars } from "./MissionPanel";
 import Confetti from "./Confetti";
+import { isPhone } from "@/lib/device";
 
 /** Short line for the speech bubble over the classroom */
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -197,9 +198,13 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
 
+  /** The text box holds a mic transcript (logged with mission answers: spoken vs typed) */
+  const usedMic = useRef(false);
   const send = async () => {
     const text = input.trim();
     if (!text || loading || !conversation || mission?.completed) return;
+    const spoken = usedMic.current;
+    usedMic.current = false;
     const responseMs = readyAt.current?.key === stepKey ? Date.now() - readyAt.current.at : null;
     api.stopSpeaking();
     setInput("");
@@ -214,7 +219,7 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: conversation.id, text, ...(mission ? { hintLevel, responseMs } : {}) }),
+        body: JSON.stringify({ conversationId: conversation.id, text, ...(mission ? { hintLevel, responseMs, spoken } : {}) }),
       });
       const data = await res.json();
       if (data.userMessage) setMessages((m) => m.map((x) => (x.id === tempId ? data.userMessage : x)));
@@ -257,12 +262,14 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
     if (!r) return;
     setSuggestion(r.suggestion);
     const said = transcriptFor(r, apiRef.current.settings);
+    usedMic.current = true;
     setInput((cur) => (cur.trim() ? `${cur.trim()} ${said}` : said));
   };
 
   const scenario = scenarioById(settings.scenario);
   const isPattern = conversation?.mode === "PATTERN" && conversation.pattern;
 
+  const phone = isPhone();
   const toolbar = isPattern ? (
     <>
       <span className="card flex h-11 min-w-0 items-center gap-2 !rounded-xl px-3 text-sm sm:h-12">
@@ -271,10 +278,16 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
         <span className="hidden truncate text-[var(--muted)] xl:inline">{conversation.pattern!.meaning}</span>
         {progress[`pattern:${conversation.pattern!.slug}`] && <Stars {...progress[`pattern:${conversation.pattern!.slug}`]} className="text-[var(--accent)]" />}
       </span>
-      <Seg value={settings.register} onChange={(v) => setSetting("register", v)} options={[["polite", "Polite"], ["casual", "Casual"]]} />
-      <button onClick={() => void startConversation({ scenario: settings.scenario })} className="btn h-10">
-        ← Back to topics
-      </button>
+      {!api.studyActive && <Seg value={settings.register} onChange={(v) => setSetting("register", v)} options={[["polite", "Polite"], ["casual", "Casual"]]} />}
+      {api.studyActive ? (
+        <button onClick={api.goHome} className="btn h-10">
+          ← Study plan
+        </button>
+      ) : (
+        <button onClick={() => void startConversation({ scenario: settings.scenario })} className="btn h-10">
+          ← Back to topics
+        </button>
+      )}
     </>
   ) : (
     <>
@@ -288,8 +301,8 @@ export default function ConversationView({ api, patternToStart, scenarioToStart,
           {TOPIC_ORDER.map((s) => (
             <option key={s.id} value={s.id}>
               {s.emoji} {s.label}
-              {/* Compact stars so the chosen topic fits on a phone */}
-              {progress[s.id] ? `  ★${progress[s.id].done}/${progress[s.id].total}` : ""}
+              {/* Compact stars so the chosen topic fits; phones show only the count */}
+              {progress[s.id] ? `  ★${progress[s.id].done}${phone ? "" : `/${progress[s.id].total}`}` : ""}
             </option>
           ))}
         </select>

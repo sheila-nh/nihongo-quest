@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { dayKey } from "./activity";
+import { dayKey, shiftDay } from "./activity";
 import { buildProfile } from "./achievements";
 import { LEARNED_AT } from "./phraseTypes";
 import { scenarioById } from "./scenarios";
@@ -56,8 +56,7 @@ export async function listUsers(meId: string): Promise<AdminUsersDTO> {
   ]);
   const stats = await userStats(users.map((u) => u.id));
   const rows = users.map((u) => toRow(u, stats));
-  const t = new Date();
-  const weekAgo = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6));
+  const weekAgo = shiftDay(dayKey(), -6);
   return {
     users: rows,
     patternsTotal,

@@ -147,7 +147,7 @@ async function missionSummary(conversationId: string, m: Mission): Promise<Missi
   }));
 }
 
-type TurnInput = { text: string; hintLevel: number; responseMs: number | null };
+type TurnInput = { text: string; hintLevel: number; responseMs: number | null; spoken?: boolean };
 
 /** One learner answer in a mission: judge it, move the script on, store Sakura's reply and the research log row */
 export async function missionTurn(conv: Conversation & { pattern: Pattern | null }, settings: Settings, input: TurnInput) {
@@ -232,6 +232,7 @@ export async function missionTurn(conv: Conversation & { pattern: Pattern | null
         alsoFilled,
         hintLevel: input.hintLevel,
         responseMs: input.responseMs,
+        spoken: input.spoken ?? null,
         attempt,
         level: conv.level,
         register: conv.pattern ? register : null,
