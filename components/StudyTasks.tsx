@@ -13,7 +13,7 @@ type PublicItem =
 
 /**
  * A learning test (pre, immediate post or delayed): speaking items are recorded and stored, listening items are played
- * once in Sakura's voice. No feedback is given (docx 20.7). Answered items are skipped on resume.
+ * in Sakura's slow voice, at most twice (automatically + one replay; was once until 5 Dec, too fast for beginners). No feedback is given (docx 20.7). Answered items are skipped on resume.
  */
 export function TestRunner({ api, day, taskKey, onDone }: { api: AppApi; day: number; taskKey: string; onDone: () => void }) {
   const [items, setItems] = useState<PublicItem[] | null>(null);
@@ -53,7 +53,7 @@ export function TestRunner({ api, day, taskKey, onDone }: { api: AppApi; day: nu
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>Some questions ask you to <b>say a sentence in Japanese</b>. The words you need are shown. Tap the mic and speak.</li>
-          <li>Others play a Japanese sentence <b>once</b>. Choose what it means.</li>
+          <li>Others play a Japanese sentence slowly. You can listen <b>twice</b>. Choose what it means.</li>
           <li>It&apos;s fine not to know: just say what you can, or tap &quot;I can&apos;t answer this one&quot;. This isn&apos;t a mark for you, and you won&apos;t see right or wrong answers.</li>
         </ul>
         <button onClick={() => setStarted(true)} className="btn-primary btn-pink w-full">
@@ -152,16 +152,19 @@ function SpeakItem({ api, day, taskKey, item, onNext }: { api: AppApi; day: numb
   );
 }
 
+const MAX_PLAYS = 2;
+
 function ListenItem({ api, day, taskKey, item, onNext }: { api: AppApi; day: number; taskKey: string; item: Extract<PublicItem, { kind: "listen" }>; onNext: () => void }) {
-  const [played, setPlayed] = useState(false);
+  /** How often the sentence was played (MAX_PLAYS: once automatically + one replay, the same for everyone) */
+  const [plays, setPlays] = useState(0);
   const [choice, setChoice] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const autoplayed = useRef(false);
 
   const play = () => {
-    setPlayed(true);
-    void api.speak(item.audio, { lang: "ja" });
+    setPlays((n) => n + 1);
+    void api.speak(item.audio, { lang: "ja", slow: true });
   };
   useEffect(() => {
     if (autoplayed.current) return;
@@ -184,10 +187,10 @@ function ListenItem({ api, day, taskKey, item, onNext }: { api: AppApi; day: num
     <div className="space-y-3 rounded-2xl bg-white p-4">
       <p className="text-xs font-bold uppercase tracking-wide text-[var(--accent)]">Listen and choose</p>
       <div className="flex items-center gap-3">
-        <button onClick={play} disabled={played} className="btn">
-          🔊 {played ? "Played" : "Play"}
+        <button onClick={play} disabled={plays >= MAX_PLAYS} className="btn">
+          🔊 {plays === 0 ? "Play" : plays < MAX_PLAYS ? "Play again" : "Played twice"}
         </button>
-        <span className="text-xs text-[var(--muted)]">The sentence plays once.</span>
+        <span className="text-xs text-[var(--muted)]">{plays < MAX_PLAYS ? `You can listen ${plays === 0 ? "twice" : "one more time"}.` : "No more replays for this one."}</span>
       </div>
       <p className="text-sm font-semibold">What does it mean?</p>
       <div className="grid gap-2">
