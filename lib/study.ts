@@ -49,9 +49,13 @@ export function isEligible(s: Screening, site: string): boolean {
   return site !== "OTHER" && s.japaneseLevel !== "n3plus" && s.englishReading !== "difficult";
 }
 
-/** Next schedule group (1–4) within the site, in turn, so each site is spread evenly over the groups */
+/** User.cohort of researcher test accounts: kept usable, but not counted for groups and left out of every export */
+export const TEST_COHORT = "test";
+export const notTestUser = { OR: [{ cohort: null }, { cohort: { not: TEST_COHORT } }] };
+
+/** Next schedule group (1–4) within the site, in turn, so each site is spread evenly over the groups (test accounts not counted) */
 export async function nextGroup(site: string): Promise<number> {
-  const n = await prisma.studyParticipant.count({ where: { site, eligible: true } });
+  const n = await prisma.studyParticipant.count({ where: { site, eligible: true, user: notTestUser } });
   return (n % 4) + 1;
 }
 

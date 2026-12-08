@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { dayKey, shiftDay } from "@/lib/activity";
-import { stageOf } from "@/lib/study";
+import { TEST_COHORT, stageOf } from "@/lib/study";
 import { STUDY_DAYS, STUDY_SETS } from "@/lib/studySchedule";
 import { STUDY_TESTS } from "@/data/studyTests";
 import { APIR, SURVEY, BACKGROUND, CHECK, ATTENTION_ID, ATTENTION_ANSWER } from "@/data/studyQuestionnaires";
@@ -15,17 +15,20 @@ type P = Awaited<ReturnType<typeof loadParticipants>>[number];
 async function loadParticipants() {
   return prisma.studyParticipant.findMany({
     orderBy: { createdAt: "asc" },
-    include: { user: { select: { id: true, name: true, email: true, createdAt: true, studySessions: { orderBy: { day: "asc" } } } } },
+    include: { user: { select: { id: true, name: true, email: true, cohort: true, createdAt: true, studySessions: { orderBy: { day: "asc" } } } } },
   });
 }
 
-/** Participant codes: site + running number in order of registration (JP-01, ID-01, OTHER-01…) */
-function codes(ps: { userId: string; site: string }[]): Map<string, string> {
+const isTest = (p: { user: { cohort: string | null } }) => p.user.cohort === TEST_COHORT;
+
+/** Participant codes: site + running number in order of registration (JP-01, ID-01, OTHER-01…); test accounts get TEST-01… and don't use up a number */
+function codes(ps: { userId: string; site: string; user: { cohort: string | null } }[]): Map<string, string> {
   const n: Record<string, number> = {};
   const out = new Map<string, string>();
   for (const p of ps) {
-    n[p.site] = (n[p.site] ?? 0) + 1;
-    out.set(p.userId, `${p.site}-${String(n[p.site]).padStart(2, "0")}`);
+    const prefix = isTest(p) ? "TEST" : p.site;
+    n[prefix] = (n[prefix] ?? 0) + 1;
+    out.set(p.userId, `${prefix}-${String(n[prefix]).padStart(2, "0")}`);
   }
   return out;
 }
@@ -134,7 +137,8 @@ function sessionAt(sessions: { day: number; condition: string | null; startedAt:
 const mean = (vals: number[]) => (vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000 : null);
 
 export async function studyExport(name: ExportName, origin: string): Promise<string> {
-  const ps = await loadParticipants();
+  // Researcher test accounts (User.cohort = "test") never reach the analysis
+  const ps = (await loadParticipants()).filter((p) => !isTest(p));
   const code = codes(ps);
   const ids = ps.map((p) => p.userId);
   const sessionsOf = new Map(ps.map((p) => [p.userId, p.user.studySessions]));

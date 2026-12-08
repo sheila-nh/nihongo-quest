@@ -11,18 +11,17 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Study sign-up link (/join, only while STUDY_MODE=on): also asks for the city of residence and its country.
+  // Study sign-up link (/join, only while STUDY_MODE=on): also asks for the city of residence (in Japan).
   // The normal /register page always creates a normal account.
-  const [study, setStudy] = useState<{ countries: string[] } | null>(null);
+  const [study, setStudy] = useState(false);
   const [studyClosed, setStudyClosed] = useState(false);
   const [city, setCity] = useState("");
-  const [country, setCountry] = useState("");
   useEffect(() => {
     if (mode !== "register" || !studyLink) return;
     fetch("/api/study/status")
       .then((r) => r.json())
-      .then((d: { studyMode: boolean; countries: string[] }) => {
-        setStudy(d.studyMode ? { countries: d.countries } : null);
+      .then((d: { studyMode: boolean }) => {
+        setStudy(d.studyMode);
         setStudyClosed(!d.studyMode);
       })
       .catch(() => {});
@@ -56,7 +55,7 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
         const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, email, password, ...(study ? { study: true, city, country } : {}) }),
+          body: JSON.stringify({ name, email, password, ...(study ? { study: true, city } : {}) }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Registration failed");
@@ -89,27 +88,12 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
           </label>
         )}
         {mode === "register" && study && (
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <label className="block text-sm font-semibold">
-              City you live in
-              <input value={city} onChange={(e) => setCity(e.target.value)} required maxLength={80} className="field" autoComplete="address-level2" placeholder="e.g. Fukuoka" />
-            </label>
-            <label className="block text-sm font-semibold">
-              Country you live in
-              <select value={country} onChange={(e) => setCountry(e.target.value)} required className="field">
-                <option value="" disabled>
-                  Choose…
-                </option>
-                {study.countries.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          // Everyone in the study lives in Japan (since 8 Dec 2026): only the city is asked
+          <label className="block text-sm font-semibold">
+            City you live in (Japan)
+            <input value={city} onChange={(e) => setCity(e.target.value)} required maxLength={80} className="field" autoComplete="address-level2" placeholder="e.g. Hitachi" />
+          </label>
         )}
-        {mode === "register" && study && <p className="-mt-2 text-xs text-[var(--muted)]">Where you live now, not your nationality.</p>}
         <label className="block text-sm font-semibold">
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="field" autoComplete="email" />
