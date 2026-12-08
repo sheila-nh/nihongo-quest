@@ -95,7 +95,7 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
               <input value={city} onChange={(e) => setCity(e.target.value)} required maxLength={80} className="field" autoComplete="address-level2" placeholder="e.g. Fukuoka" />
             </label>
             <label className="block text-sm font-semibold">
-              Country
+              Country you live in
               <select value={country} onChange={(e) => setCountry(e.target.value)} required className="field">
                 <option value="" disabled>
                   Choose…
@@ -109,6 +109,7 @@ export default function AuthForm({ mode, studyLink = false }: { mode: "login" | 
             </label>
           </div>
         )}
+        {mode === "register" && study && <p className="-mt-2 text-xs text-[var(--muted)]">Where you live now, not your nationality.</p>}
         <label className="block text-sm font-semibold">
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="field" autoComplete="email" />
