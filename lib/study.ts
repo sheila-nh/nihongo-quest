@@ -44,9 +44,14 @@ export const JAPANESE_LEVELS = ["none", "little", "n5", "n4", "n3plus"] as const
 export const ENGLISH_READING = ["comfortable", "ok", "difficult"] as const;
 export type Screening = { japaneseLevel: (typeof JAPANESE_LEVELS)[number]; englishReading: (typeof ENGLISH_READING)[number] };
 
-/** Beginners up to JLPT N4 (N3 and above excluded since 4 Dec) who can read the English interface, living in Japan or Indonesia */
+/**
+ * Everyone who consents is included (decided 11 Dec 2026, too few participants): the screening answers (Japanese level,
+ * English reading) are still stored and exported, so N3+ or weak English readers can be filtered out in the analysis.
+ * Earlier rule: JP/ID only, up to JLPT N4, English reading not "difficult".
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept for the old rule's call sites; everyone is eligible now
 export function isEligible(s: Screening, site: string): boolean {
-  return site !== "OTHER" && s.japaneseLevel !== "n3plus" && s.englishReading !== "difficult";
+  return true;
 }
 
 /** User.cohort of researcher test accounts: kept usable, but not counted for groups and left out of every export */
@@ -77,14 +82,18 @@ export async function sendStudyCode(userId: string): Promise<boolean> {
 
 // ---------- Study period ----------
 
-/** Last study day (Japan date). Five consecutive daily sessions, so the last day to join is 4 days earlier. */
+/** Last study day shown to participants (Japan date). Five consecutive daily sessions, so the last day to join is 4 days earlier. */
 export const STUDY_END_DATE = process.env.STUDY_END_DATE || "2026-12-15";
+/** Optional later closing date for the app itself (env only; the date shown in the app stays STUDY_END_DATE) */
+export const STUDY_CLOSE_DATE = process.env.STUDY_CLOSE_DATE || STUDY_END_DATE;
 
 export async function studyDates() {
   const { dayKey, shiftDay } = await import("@/lib/activity");
   const today = dayKey();
-  const lastJoin = shiftDay(STUDY_END_DATE, -4);
-  return { today, end: STUDY_END_DATE, lastJoin, joinOpen: today <= lastJoin, open: today <= STUDY_END_DATE };
+  const close = STUDY_CLOSE_DATE > STUDY_END_DATE ? STUDY_CLOSE_DATE : STUDY_END_DATE;
+  const joinUntil = shiftDay(close, -4);
+  // end / lastJoin = the dates shown; joinOpen / open = what the app enforces
+  return { today, end: STUDY_END_DATE, lastJoin: shiftDay(STUDY_END_DATE, -4), close, joinOpen: today <= joinUntil, open: today <= close };
 }
 
 /** "15 December 2026" */

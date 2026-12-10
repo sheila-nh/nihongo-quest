@@ -199,7 +199,7 @@ export async function startStudyDay(userId: string, day: number, userAgent: stri
   if (d.status !== "open") return { error: d.status === "tomorrow" ? "This day opens tomorrow." : "Please finish the previous day first." };
   const { studyDates, prettyDate } = await import("@/lib/study");
   const dates = await studyDates();
-  if (!dates.open) return { error: `The study closed on ${prettyDate(dates.end)}. Thank you for taking part!` };
+  if (!dates.open) return { error: `The study closed on ${prettyDate(dates.close)}. Thank you for taking part!` };
   const p = (await prisma.studyParticipant.findUnique({ where: { userId } }))!;
   const slugs = d.set ? STUDY_SETS[d.set] : [];
   const progress = await prisma.patternProgress.findMany({ where: { userId, pattern: { slug: { in: slugs } } }, select: { attempts: true, pattern: { select: { slug: true } } } });
