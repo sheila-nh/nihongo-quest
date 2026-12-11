@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { dayKey } from "@/lib/activity";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "@/lib/settings";
-import { testsFor, type TestItem } from "@/data/studyTests";
+import { finalCheckItems, testsFor, type TestItem } from "@/data/studyTests";
 import {
   IMPLEMENTED_KINDS,
   LEARN_DRILLS,
@@ -298,7 +298,7 @@ export async function testItemsFor(userId: string, group: number, day: number, k
   if (key === "delayed") {
     // Every learning day (the final day's extra lesson has no pre-test, so it is not in the final check)
     const learned = await prisma.studySession.findMany({ where: { userId, set: { not: null } }, orderBy: { day: "asc" }, select: { set: true, protocol: true, condition: true } });
-    return learned.flatMap((s) => testsFor(s.protocol, s.set!).map((item) => ({ item, set: s.set!, protocol: s.protocol, condition: (s.condition as Condition | null) ?? null })));
+    return learned.flatMap((s) => finalCheckItems(s.protocol, s.set!).map((item) => ({ item, set: s.set!, protocol: s.protocol, condition: (s.condition as Condition | null) ?? null })));
   }
   const s = await prisma.studySession.findUnique({ where: { userId_day: { userId, day } }, select: { set: true, protocol: true, condition: true } });
   const set = s?.set ?? dayPlan(group, day).set;

@@ -67,6 +67,18 @@ export const testsFor = (protocol: number, set: number): TestItem[] => {
   return protocol === 3 ? items.filter((i) => i.pattern === items[0]?.pattern) : items;
 };
 
+/**
+ * The items of a set in the final check: plan-1 sets (10 items, two patterns) use 6 — for each pattern its first two
+ * speaking items and first listening item — so the final check stays short for people with several old-plan days;
+ * plan-2 and plan-3 sets use all their items
+ */
+export const finalCheckItems = (protocol: number, set: number): TestItem[] => {
+  const items = testsFor(protocol, set);
+  if (protocol !== 1) return items;
+  const patterns = [...new Set(items.map((i) => i.pattern))];
+  return patterns.flatMap((p) => [...items.filter((i) => i.pattern === p && i.kind === "speak").slice(0, 2), ...items.filter((i) => i.pattern === p && i.kind === "listen").slice(0, 1)]);
+};
+
 /** Every item of both plans (ids are unique: s1-1… and v2s1-1…) */
 export const ALL_TEST_ITEMS: TestItem[] = [...Object.values(STUDY_TESTS).flat(), ...Object.values(STUDY_TESTS_V2).flat()];
 
