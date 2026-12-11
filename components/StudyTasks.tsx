@@ -51,6 +51,20 @@ export function TestRunner({ api, day, taskKey, onDone }: { api: AppApi; day: nu
               : "This check shows what you still remember a few days later."}{" "}
           Please answer <b>on your own</b>, without a dictionary, a translator or AI. Your honest answers are what make the study useful.
         </p>
+        {/* Complete beginners found the checks discouraging (Dec 2026): say plainly that not knowing is expected */}
+        {!delayed && (
+          <p className="rounded-2xl border-[1.5px] border-dashed border-[var(--pink)] bg-white px-3 py-2">
+            {taskKey === "pretest" ? (
+              <>
+                🌱 <b>New to Japanese?</b> You are not expected to know any of this yet. Tap &quot;I can&apos;t answer this one&quot; whenever you don&apos;t know, and move on. You&apos;ll learn it in today&apos;s lesson.
+              </>
+            ) : (
+              <>
+                🌱 <b>Still finding some hard?</b> That&apos;s completely normal after one short lesson, especially if you&apos;re new to Japanese. Try what you can, and skip the rest.
+              </>
+            )}
+          </p>
+        )}
         <ul className="list-disc space-y-1 pl-5">
           <li>Some questions ask you to <b>say a sentence in Japanese</b>. The words you need are shown. Tap the mic and speak.</li>
           <li>Others play a Japanese sentence slowly. You can listen <b>twice</b>. Choose what it means.</li>
