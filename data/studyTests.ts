@@ -60,8 +60,12 @@ export const STUDY_TESTS: Record<number, TestItem[]> = {
   ],
 };
 
-/** A set's items in a plan (1 = the original 10-item tests, 2 = the 8-item starter-pattern tests) */
-export const testsFor = (protocol: number, set: number): TestItem[] => (protocol === 2 ? STUDY_TESTS_V2 : STUDY_TESTS)[set] ?? [];
+/** A set's items in a plan (1 = the original 10-item tests, 2 = the 8-item starter-pattern tests, 3 = plan 1 cut to the set's first pattern) */
+export const testsFor = (protocol: number, set: number): TestItem[] => {
+  if (protocol === 2) return STUDY_TESTS_V2[set] ?? [];
+  const items = STUDY_TESTS[set] ?? [];
+  return protocol === 3 ? items.filter((i) => i.pattern === items[0]?.pattern) : items;
+};
 
 /** Every item of both plans (ids are unique: s1-1… and v2s1-1…) */
 export const ALL_TEST_ITEMS: TestItem[] = [...Object.values(STUDY_TESTS).flat(), ...Object.values(STUDY_TESTS_V2).flat()];

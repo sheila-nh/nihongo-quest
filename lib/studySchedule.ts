@@ -23,8 +23,12 @@ export const STUDY_SETS_V2: Record<number, [string]> = {
   4: ["de-onegai"],
 };
 
-/** The patterns of a set in a plan (1 = two て/ない patterns, 2 = one starter pattern) */
-export const patternsOf = (protocol: number, set: number): string[] => (protocol === 2 ? STUDY_SETS_V2 : STUDY_SETS)[set] ?? [];
+/**
+ * The patterns of a set in a plan: 1 = the two て/ない patterns, 2 = one starter pattern, 3 = a plan-1 day cut to its
+ * first pattern only (one lesson a day; used for a day 1 that was already past its first lesson when plan 2 came in)
+ */
+export const patternsOf = (protocol: number, set: number): string[] =>
+  protocol === 2 ? (STUDY_SETS_V2[set] ?? []) : protocol === 3 ? (STUDY_SETS[set] ?? []).slice(0, 1) : (STUDY_SETS[set] ?? []);
 
 export type Condition = "A" | "B";
 
