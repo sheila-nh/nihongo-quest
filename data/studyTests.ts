@@ -1,3 +1,5 @@
+import { STUDY_TESTS_V2 } from "./studyTestsV2";
+
 /**
  * Learning test items (docx 20.7 / 20.13), generated from docgen/test-items.json. One test per set: 6 speaking items
  * (English situation + given pieces → say the Japanese sentence, recorded) and 4 listening items (hear a sentence once,
@@ -58,4 +60,10 @@ export const STUDY_TESTS: Record<number, TestItem[]> = {
   ],
 };
 
-export const testItem = (id: string): TestItem | undefined => Object.values(STUDY_TESTS).flat().find((i) => i.id === id);
+/** A set's items in a plan (1 = the original 10-item tests, 2 = the 8-item starter-pattern tests) */
+export const testsFor = (protocol: number, set: number): TestItem[] => (protocol === 2 ? STUDY_TESTS_V2 : STUDY_TESTS)[set] ?? [];
+
+/** Every item of both plans (ids are unique: s1-1… and v2s1-1…) */
+export const ALL_TEST_ITEMS: TestItem[] = [...Object.values(STUDY_TESTS).flat(), ...Object.values(STUDY_TESTS_V2).flat()];
+
+export const testItem = (id: string): TestItem | undefined => ALL_TEST_ITEMS.find((i) => i.id === id);

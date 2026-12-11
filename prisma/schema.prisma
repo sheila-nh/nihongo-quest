@@ -32,14 +32,14 @@ model User {
   cohort    String?
   createdAt DateTime @default(now())
 
-  progress      PatternProgress[]
-  words         SavedWord[]
-  conversations Conversation[]
-  activity      ActivityDay[]
-  missionTurns  MissionTurn[]
-  study         StudyParticipant?
-  studySessions StudySession[]
-  studyAnswers  StudyTestAnswer[]
+  progress       PatternProgress[]
+  words          SavedWord[]
+  conversations  Conversation[]
+  activity       ActivityDay[]
+  missionTurns   MissionTurn[]
+  study          StudyParticipant?
+  studySessions  StudySession[]
+  studyAnswers   StudyTestAnswer[]
   studyResponses StudyResponse[]
   studyEvents    StudyEvent[]
   passwordReset  PasswordReset?
@@ -68,6 +68,8 @@ model StudyParticipant {
   group           Int?
   /// Last reminder email sent by the researcher (admin study page)
   remindedAt      DateTime?
+  /// Plan for days not started yet (lib/studySchedule.ts): 2 = one starter pattern a day (everyone from 11 Dec 2026)
+  protocol        Int       @default(2)
   createdAt       DateTime  @default(now())
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -89,6 +91,8 @@ model StudySession {
   baseline    Json      @default("{}")
   /// Finished tasks: { taskKey: ISO time }
   tasks       Json      @default("{}")
+  /// Study plan this day was started with: 1 = two て/ない patterns a day, 2 = one starter pattern a day (from 11 Dec 2026)
+  protocol    Int       @default(1)
   /// "phone" | "tablet" | "desktop" and the browser, from the user agent
   device      String?
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -171,8 +175,8 @@ model StudyResponse {
 // ---------- Yasashii Phrase content (seeded from data/patterns.ts) ----------
 
 model Pattern {
-  id             String   @id @default(cuid())
-  slug           String   @unique
+  id             String    @id @default(cuid())
+  slug           String    @unique
   order          Int
   /// 0 = starter (noun), 1 = ます-stem, 2 = て, 3 = ない, 4 = た, 5 = dictionary, 6 = can-form, 7 = volitional, 8 = ば
   level          Int
@@ -180,7 +184,7 @@ model Pattern {
   form           String
   title          String
   /// Short friendly name for the pattern picker (e.g. "Asking for things")
-  alias          String   @default("")
+  alias          String    @default("")
   meaning        String
   /// Drill cue in English; "~" is replaced by the verb/noun meaning
   cue            String
@@ -190,7 +194,7 @@ model Pattern {
   /// Verb dictionary forms (or noun keys for level 0) used in drills
   drillItems     String[]
   /// false = hidden from learners by an admin (their progress is kept)
-  published      Boolean  @default(true)
+  published      Boolean   @default(true)
   /// Last change made in the admin area (null = only ever seeded from data/patterns.ts)
   editedAt       DateTime?
 
@@ -244,28 +248,28 @@ enum ConversationMode {
 }
 
 model Conversation {
-  id        String           @id @default(cuid())
-  userId    String
-  mode      ConversationMode @default(SCENARIO)
-  scenario  String
-  level     String
-  patternId String?
+  id            String           @id @default(cuid())
+  userId        String
+  mode          ConversationMode @default(SCENARIO)
+  scenario      String
+  level         String
+  patternId     String?
   /// Guided mission (data/missions.ts or data/patternMissions); null = open-ended conversation
-  missionId    String?
+  missionId     String?
   /// Index of the step the learner is on
-  missionStep  Int       @default(0)
+  missionStep   Int              @default(0)
   /// { filled: slot[], tries: number } — slots already answered and misses on the current step
-  missionState Json?
+  missionState  Json?
   /// Set when every step is done (= one star)
-  completedAt  DateTime?
+  completedAt   DateTime?
   /// The learner pressed Restart: the attempt this one replaces (kept, unfinished) — for restart analytics
   restartedFrom String?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pattern   Pattern?         @relation(fields: [patternId], references: [id], onDelete: SetNull)
-  messages  Message[]
-  turns     MissionTurn[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern       Pattern?         @relation(fields: [patternId], references: [id], onDelete: SetNull)
+  messages      Message[]
+  turns         MissionTurn[]
 
   @@index([userId, updatedAt])
   @@index([userId, missionId])

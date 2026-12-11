@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/db";
 import { dayKey, shiftDay } from "@/lib/activity";
 import { TEST_COHORT, stageOf } from "@/lib/study";
-import { STUDY_DAYS, STUDY_SETS } from "@/lib/studySchedule";
-import { STUDY_TESTS } from "@/data/studyTests";
+import { STUDY_DAYS, patternsOf } from "@/lib/studySchedule";
+import { ALL_TEST_ITEMS } from "@/data/studyTests";
 import { APIR, SURVEY, BACKGROUND, CHECK, ATTENTION_ID, ATTENTION_ANSWER } from "@/data/studyQuestionnaires";
 
 /**
@@ -164,10 +164,10 @@ export async function studyExport(name: ExportName, origin: string): Promise<str
 
   if (name === "sessions") {
     return csv(
-      ["code", "group", "day", "set", "patterns", "condition", "date_jst", "started_at", "completed_at", "minutes", "device", "tasks_done"],
+      ["code", "group", "day", "plan", "set", "patterns", "condition", "date_jst", "started_at", "completed_at", "minutes", "device", "tasks_done"],
       ps.flatMap((p) =>
         p.user.studySessions.map((s) => [
-          code.get(p.userId), p.group, s.day, s.set, s.set ? STUDY_SETS[s.set].join(" + ") : "", s.condition, s.localDate, s.startedAt, s.completedAt,
+          code.get(p.userId), p.group, s.day, s.protocol, s.set, s.set ? patternsOf(s.protocol, s.set).join(" + ") : "", s.condition, s.localDate, s.startedAt, s.completedAt,
           s.completedAt ? Math.round((s.completedAt.getTime() - s.startedAt.getTime()) / 60000) : "", s.device, Object.keys((s.tasks ?? {}) as object).join(" "),
         ]),
       ),
@@ -175,7 +175,7 @@ export async function studyExport(name: ExportName, origin: string): Promise<str
   }
 
   if (name === "tests") {
-    const items = new Map(Object.values(STUDY_TESTS).flat().map((i) => [i.id, i]));
+    const items = new Map(ALL_TEST_ITEMS.map((i) => [i.id, i]));
     const rows = await prisma.studyTestAnswer.findMany({
       where: { userId: { in: ids } },
       orderBy: [{ userId: "asc" }, { createdAt: "asc" }],

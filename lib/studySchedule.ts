@@ -11,6 +11,21 @@ export const STUDY_SETS: Record<number, [string, string]> = {
   4: ["te-kara", "nai-to-ikenai"],
 };
 
+/**
+ * Plan 2 (from 11 Dec 2026): the て/ない patterns were too hard for complete beginners, so each day teaches ONE starter
+ * pattern (noun + a fixed phrase). Same schedule (groups, ABBA/BAAB, set rotation); a session keeps the plan it was
+ * started with (StudySession.protocol), and new sessions use the participant's plan (StudyParticipant.protocol).
+ */
+export const STUDY_SETS_V2: Record<number, [string]> = {
+  1: ["wo-kudasai"],
+  2: ["wa-arimasu-ka"],
+  3: ["wa-doko"],
+  4: ["de-onegai"],
+};
+
+/** The patterns of a set in a plan (1 = two て/ない patterns, 2 = one starter pattern) */
+export const patternsOf = (protocol: number, set: number): string[] => (protocol === 2 ? STUDY_SETS_V2 : STUDY_SETS)[set] ?? [];
+
 export type Condition = "A" | "B";
 
 /** group → days 1–4 as [condition, set] */
@@ -37,13 +52,13 @@ export function fixedMissionId(slug: string): string | null {
   return patternMissionsFor(slug)[0]?.id ?? null;
 }
 
-export const STUDY_PATTERN_SLUGS = new Set(Object.values(STUDY_SETS).flat());
+export const STUDY_PATTERN_SLUGS = new Set([...Object.values(STUDY_SETS).flat(), ...Object.values(STUDY_SETS_V2).flat()]);
 
 /** Task keys: "background" (day 1), "pretest", "learn:<slug>", "posttest", "apir" (days 1–4); "delayed", "survey", "interview" (day 5) */
 export type TaskKind = "background" | "tutorial" | "test" | "learn" | "check" | "apir" | "survey" | "interview";
 export type TaskDef = { key: string; kind: TaskKind; slug?: string };
 
-export function tasksFor(group: number, day: number): TaskDef[] {
+export function tasksFor(group: number, day: number, protocol = 1): TaskDef[] {
   if (day === STUDY_DAYS) {
     return [
       { key: "delayed", kind: "test" },
@@ -52,12 +67,10 @@ export function tasksFor(group: number, day: number): TaskDef[] {
     ];
   }
   const { set } = dayPlan(group, day);
-  const [a, b] = STUDY_SETS[set!];
   return [
     ...(day === 1 ? [{ key: "background", kind: "background" as const }, { key: "tutorial", kind: "tutorial" as const }] : []),
     { key: "pretest", kind: "test" },
-    { key: `learn:${a}`, kind: "learn", slug: a },
-    { key: `learn:${b}`, kind: "learn", slug: b },
+    ...patternsOf(protocol, set!).map((slug) => ({ key: `learn:${slug}`, kind: "learn" as const, slug })),
     { key: "posttest", kind: "test" },
     { key: "check", kind: "check" },
     ...(isLastDayOfCondition(day) ? [{ key: "apir", kind: "apir" as const }] : []),

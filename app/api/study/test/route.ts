@@ -2,9 +2,9 @@ import { connection } from "next/server";
 import { createHash } from "node:crypto";
 import { currentUserId, unauthorized } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { openTask } from "@/lib/studyPlan";
-import { TEST_PHASE, conditionOfSet, testSets } from "@/lib/studySchedule";
-import { STUDY_TESTS, type TestItem } from "@/data/studyTests";
+import { openTask, testItemsFor } from "@/lib/studyPlan";
+import { TEST_PHASE } from "@/lib/studySchedule";
+import type { TestItem } from "@/data/studyTests";
 import { transcribeJapanese } from "@/lib/stt";
 import { matchSpeech } from "@/lib/match";
 
@@ -37,8 +37,7 @@ export async function GET(req: Request) {
   if (!TEST_PHASE[key]) return Response.json({ error: "Unknown test." }, { status: 400 });
   const t = await openTask(userId, day, key);
   if ("error" in t) return Response.json(t, { status: 400 });
-  const sets = testSets(t.group, day, key);
-  const items = shuffled(sets.flatMap((s) => STUDY_TESTS[s]), `${userId}:${key}:${day}`);
+  const items = shuffled((await testItemsFor(userId, t.group, day, key)).map((x) => x.item), `${userId}:${key}:${day}`);
   const answered = await prisma.studyTestAnswer.findMany({ where: { userId, phase: TEST_PHASE[key], itemId: { in: items.map((i) => i.id) } }, select: { itemId: true } });
   return Response.json({ items: items.map(publicItem), answered: answered.map((a) => a.itemId) });
 }
@@ -56,11 +55,11 @@ export async function POST(req: Request) {
   if (!phase) return Response.json({ error: "Unknown test." }, { status: 400 });
   const t = await openTask(userId, day, key);
   if ("error" in t) return Response.json(t, { status: 400 });
-  const sets = testSets(t.group, day, key);
-  const set = sets.find((s) => STUDY_TESTS[s].some((i) => i.id === itemId));
-  const item = set ? STUDY_TESTS[set].find((i) => i.id === itemId)! : null;
-  if (!item || !set) return Response.json({ error: "Unknown item." }, { status: 400 });
-  const condition = phase === "delayed" ? conditionOfSet(t.group, set) : t.condition;
+  // The item must belong to this test for this participant (its set, plan and the condition it was learned in)
+  const found = (await testItemsFor(userId, t.group, day, key)).find((x) => x.item.id === itemId);
+  if (!found) return Response.json({ error: "Unknown item." }, { status: 400 });
+  const { item, set } = found;
+  const condition = phase === "delayed" ? found.condition : t.condition;
   const base = { userId, day, phase, set, itemId, kind: item.kind, condition };
 
   let data: Record<string, unknown>;

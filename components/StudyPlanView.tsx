@@ -110,7 +110,7 @@ export default function StudyPlanView({ api, onPlan }: { api: AppApi; onPlan: (p
         </h2>
         <span className="chip">🌸 {doneCount}/5 days</span>
       </div>
-      <p className="mt-1 text-sm text-[var(--muted)]">One short session a day, about 15–25 minutes. Take your time: mistakes are part of learning.</p>
+      <p className="mt-1 text-sm text-[var(--muted)]">One short session a day, about 10–20 minutes. Take your time: mistakes are part of learning.</p>
       <p className="mt-1 text-sm font-semibold text-[var(--accent)]">📅 Please finish all 5 days by {new Date(`${plan.end}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}.</p>
       {error && <p className="mt-2 rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 

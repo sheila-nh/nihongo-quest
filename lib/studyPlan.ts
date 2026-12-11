@@ -1,17 +1,17 @@
 import { prisma } from "@/lib/db";
 import { dayKey } from "@/lib/activity";
 import { DEFAULT_SETTINGS, sanitizeSettings } from "@/lib/settings";
-import { STUDY_TESTS } from "@/data/studyTests";
+import { testsFor, type TestItem } from "@/data/studyTests";
 import {
   IMPLEMENTED_KINDS,
   LEARN_DRILLS,
   STUDY_DAYS,
-  STUDY_SETS,
+  STUDY_PATTERN_SLUGS,
+  patternsOf,
   TEST_PHASE,
   dayPlan,
   fixedMissionId,
   tasksFor,
-  testSets,
   type Condition,
   type TaskKind,
 } from "@/lib/studySchedule";
@@ -49,7 +49,7 @@ export type DayDTO = {
 };
 export type StudyPlanDTO = { active: boolean; finished: boolean; group: number; days: DayDTO[]; /** last study day (YYYY-MM-DD, Japan) */ end: string };
 
-type Participant = { userId: string; site: string; group: number | null; eligible: boolean | null };
+type Participant = { userId: string; site: string; group: number | null; eligible: boolean | null; protocol: number };
 
 async function participant(userId: string): Promise<(Participant & { group: number }) | null> {
   const p = await prisma.studyParticipant.findUnique({ where: { userId } });
@@ -81,9 +81,9 @@ export async function studyActive(userId: string): Promise<boolean> {
  */
 export async function allowedStudySlugs(userId: string): Promise<Set<string> | null> {
   if (!(await studyActive(userId))) return null;
-  const sessions = await prisma.studySession.findMany({ where: { userId, set: { not: null } }, select: { set: true, completedAt: true, tasks: true } });
+  const sessions = await prisma.studySession.findMany({ where: { userId, set: { not: null } }, select: { set: true, protocol: true, completedAt: true, tasks: true } });
   const open = sessions.filter((s) => s.completedAt || ((s.tasks ?? {}) as Record<string, string>).pretest);
-  return new Set(open.flatMap((s) => STUDY_SETS[s.set!] ?? []));
+  return new Set(open.flatMap((s) => patternsOf(s.protocol, s.set!)));
 }
 
 /** The fixed scenario to use when a participant practises a study pattern (null = normal random pick) */
@@ -93,9 +93,9 @@ export async function studyMissionFor(userId: string, slug: string): Promise<str
 }
 
 /** Update the finished tasks of an open session from the database (drill answers, completed scenarios) */
-async function refreshSession(userId: string, group: number, session: { id: string; day: number; startedAt: Date; completedAt: Date | null; baseline: unknown; tasks: unknown }) {
+async function refreshSession(userId: string, group: number, session: { id: string; day: number; protocol: number; startedAt: Date; completedAt: Date | null; baseline: unknown; tasks: unknown }) {
   const done = { ...((session.tasks ?? {}) as Record<string, string>) };
-  const defs = tasksFor(group, session.day);
+  const defs = tasksFor(group, session.day, session.protocol);
   const detail: Record<string, { drills?: number; scenarioDone?: boolean; answered?: number; total?: number }> = {};
   const baseline = (session.baseline ?? {}) as Record<string, number>;
   for (const t of defs.filter((t) => t.kind === "learn")) {
@@ -109,9 +109,9 @@ async function refreshSession(userId: string, group: number, session: { id: stri
   }
   for (const t of defs) {
     if (t.kind === "test") {
-      const sets = testSets(group, session.day, t.key);
-      const total = sets.reduce((n, set) => n + STUDY_TESTS[set].length, 0);
-      const answered = await prisma.studyTestAnswer.count({ where: { userId, phase: TEST_PHASE[t.key], set: { in: sets } } });
+      const ids = (await testItemsFor(userId, group, session.day, t.key)).map((x) => x.item.id);
+      const total = ids.length;
+      const answered = await prisma.studyTestAnswer.count({ where: { userId, phase: TEST_PHASE[t.key], itemId: { in: ids } } });
       detail[t.key] = { answered, total };
       if (!done[t.key] && answered >= total) done[t.key] = new Date().toISOString();
     } else if (t.kind === "background" || t.kind === "tutorial" || t.kind === "check" || t.kind === "apir" || t.kind === "survey") {
@@ -131,7 +131,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
   const p = await participant(userId);
   if (!p) return null;
   const sessions = await prisma.studySession.findMany({ where: { userId }, orderBy: { day: "asc" } });
-  const titles = new Map((await prisma.pattern.findMany({ where: { slug: { in: Object.values(STUDY_SETS).flat() } }, select: { slug: true, title: true } })).map((x) => [x.slug, x.title]));
+  const titles = new Map((await prisma.pattern.findMany({ where: { slug: { in: [...STUDY_PATTERN_SLUGS] } }, select: { slug: true, title: true } })).map((x) => [x.slug, x.title]));
   const today = localDate(p.site);
   const preview = await studyPreview(userId);
   const days: DayDTO[] = [];
@@ -160,7 +160,8 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
     else if (!prevDone) status = "locked";
     else status = localDate(p.site, prevDone) < today ? "open" : "tomorrow";
     let earlierDone = true;
-    const tasks = tasksFor(p.group, day).map<TaskDTO>((t) => {
+    // A started day keeps the plan it began with; days not started yet use the participant's plan
+    const tasks = tasksFor(p.group, day, s?.protocol ?? p.protocol).map<TaskDTO>((t) => {
       const dto: TaskDTO = {
         key: t.key,
         kind: t.kind,
@@ -201,11 +202,11 @@ export async function startStudyDay(userId: string, day: number, userAgent: stri
   const dates = await studyDates();
   if (!dates.open) return { error: `The study closed on ${prettyDate(dates.close)}. Thank you for taking part!` };
   const p = (await prisma.studyParticipant.findUnique({ where: { userId } }))!;
-  const slugs = d.set ? STUDY_SETS[d.set] : [];
+  const slugs = d.set ? patternsOf(p.protocol, d.set) : [];
   const progress = await prisma.patternProgress.findMany({ where: { userId, pattern: { slug: { in: slugs } } }, select: { attempts: true, pattern: { select: { slug: true } } } });
   const baseline = Object.fromEntries(slugs.map((slug) => [slug, progress.find((x) => x.pattern.slug === slug)?.attempts ?? 0]));
   await prisma.studySession.create({
-    data: { userId, day, set: d.set, condition: d.condition, localDate: localDate(p.site), baseline, device: deviceOf(userAgent) },
+    data: { userId, day, set: d.set, condition: d.condition, protocol: p.protocol, localDate: localDate(p.site), baseline, device: deviceOf(userAgent) },
   });
   // Fixed settings during the study (docx 20.4): polite, romaji + kana, translation, voice on, normal speed
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { settings: true } });
@@ -224,4 +225,21 @@ export async function openTask(userId: string, day: number, key: string): Promis
   if (!task) return { error: "Unknown task." };
   if (!task.available) return { error: "Please finish the earlier steps first." };
   return { group: plan.group, condition: d.condition, task };
+}
+
+/**
+ * The items of a test task for this participant: pre/post = the day's set in the plan that day was started with;
+ * delayed = every set learned on days 1–4, each in its own plan (a participant may have day 1 in plan 1 and days 2–4
+ * in plan 2), with the condition it was learned in.
+ */
+export async function testItemsFor(userId: string, group: number, day: number, key: string): Promise<{ item: TestItem; set: number; protocol: number; condition: Condition | null }[]> {
+  if (key === "delayed") {
+    const learned = await prisma.studySession.findMany({ where: { userId, day: { lt: STUDY_DAYS }, set: { not: null } }, orderBy: { day: "asc" }, select: { set: true, protocol: true, condition: true } });
+    return learned.flatMap((s) => testsFor(s.protocol, s.set!).map((item) => ({ item, set: s.set!, protocol: s.protocol, condition: (s.condition as Condition | null) ?? null })));
+  }
+  const s = await prisma.studySession.findUnique({ where: { userId_day: { userId, day } }, select: { set: true, protocol: true, condition: true } });
+  const set = s?.set ?? dayPlan(group, day).set;
+  if (!set) return [];
+  const protocol = s?.protocol ?? 1;
+  return testsFor(protocol, set).map((item) => ({ item, set, protocol, condition: (s?.condition as Condition | null) ?? null }));
 }
