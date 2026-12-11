@@ -15,11 +15,42 @@ A web app that helps **foreigners living in Japan** speak everyday Japanese. You
 
 The original local stack still works for offline use (three.js VRM avatar, macOS voice, whisper.cpp): switch `AVATAR_ENGINE`, `TTS_PROVIDER` and `STT_PROVIDER` in `.env`.
 
+## 🌱 After the hackathon
+
+Nihongo Quest won **1st place, Community Choice** at AI Tinkerers Tokyo (28 Nov 2026). Since then it has moved from a demo to an app that real learners use every day.
+
+**Try it:** https://nihongo-quest-six.vercel.app (tap **▶ Try the demo account** on the sign-in page; Sakura runs on Perxona).
+
+### Field tests
+Since 5 December 2026, international students living in Japan have used Nihongo Quest in a short field study, one session a day. Each day has a short speaking and listening check before and after the lesson, and learners rate how they experience Sakura with the *Agent Persona Instrument – Revised* (Schroeder et al., 2018). Results will be shared here after the analysis.
+
+### What we changed from their feedback
+| What learners ran into | What we changed |
+|---|---|
+| Most testers were complete beginners, and the verb-form patterns were too hard | One starter phrase a day built on a noun (〜をください, 〜はありますか, 〜はどこですか, 〜でお願いします) |
+| Many stopped after the first day of a five-day plan | A 3-day challenge of 10–20 minutes a day |
+| The check before a lesson felt impossible for beginners | The checks say plainly that not knowing yet is expected, and how to skip |
+| Sakura took too long to appear on phones | Lighter models served compressed from Cloudflare R2 (about 4–5 MB per outfit instead of 10–12 MB) |
+| Too many buttons after a drill; unclear what to do next | One clear next step and a linear day plan |
+| Japanese-only messages (やったね！) confused learners with no Japanese | English wherever a beginner has to act |
+| A new badge changed Sakura's outfit without asking | "👗 Wear it now" or "Save for later", and where to find her wardrobe |
+| On phones the answer card was half off-screen | The card scrolls fully into view for each question and answer |
+| Speech recognition added words the learner never said | Cleaner hints for the recogniser and a retry when it echoes them |
+| The listening questions were too fast | A slower voice, and each sentence can be heard twice |
+| The sign-up form's country question was read as nationality | The form asks only for the city |
+
+### Also new
+- **54 patterns** (11 practical ones added at the higher levels) and **drill rounds of 10**, each followed by a short conversation that uses the pattern
+- **Home road map**, **badges** with their own artwork, and wardrobe rewards for Sakura
+- a **persistent voice cache**: each line Sakura says is generated once and reused
+- better Japanese reading (counters like 一人 and 八本; particles は/へ read as わ/え)
+- "Forgot password?" with a code sent by email; days and streaks follow Japan time for every user
+
 ## Features
 
 ### 🧩 Yasashii Phrase
 Learn **one pattern at a time: verb form + attachment = a useful phrase**. Learn one pattern and you can make many sentences.
-- **43 patterns in 9 levels.** Level 0 has starter phrases built on nouns (〜をください, 〜はどこですか). Levels 1–8 are grouped by verb form: ます-stem, て, ない, た, dictionary form, can-form, let's-form and ば.
+- **54 patterns in 9 levels.** Level 0 has starter phrases built on nouns (〜をください, 〜はどこですか). Levels 1–8 are grouped by verb form: ます-stem, て, ない, た, dictionary form, can-form, let's-form and ば.
 - **No conjugation rules to learn.** The learner is always shown the verb form already conjugated.
 - Each pattern page shows:
   - the formula, e.g. **[て-form] + ください**
@@ -30,11 +61,12 @@ Learn **one pattern at a time: verb form + attachment = a useful phrase**. Learn
   - a **drill**: Sakura gives an English prompt plus the verb form, and you type the phrase. Answers in kana, kanji or romaji are accepted, and an answer in the other style (polite or casual) still counts.
   - a **"Why?"** button, where Qwen explains a wrong answer
 - **"Practise in a conversation"**: Sakura sets up situations from daily life in Japan in which you use the pattern.
+- **Drill rounds of 10** end with a results card (score, the phrases ✓/✗) and the next step: repeat, practise in a conversation, or the next pattern.
 - **Progress**: a pattern is marked ⭐ learned after 5 correct answers.
 
 ### 💬 Conversation
 Talk with Sakura in roleplay topics (self-introduction, ramen shop, convenience store, directions, weekend plans), or freely (Free talk, Ask Sakura).
-- **Topics are guided missions.** Each topic has 5 scenarios (one picked at random, preferring ones you haven't finished), about 5 answers each. A card above the input shows your goal for the step; word hints appear after 10 seconds and an example sentence after 25. If you already answered something early ("no bag, please"), Sakura skips that question. After 2 misses she gives the answer and moves on. A finished scenario earns a ★ (5 per topic), and a result card lists your answers and corrections.
+- **Topics are guided missions.** Each topic has 5 scenarios (one picked at random, preferring ones you haven't finished), about 5 answers each. A card above the input shows your goal for the step; word hints appear after 9 seconds and an example sentence after 19. If you already answered something early ("no bag, please"), Sakura skips that question. After 2 misses she gives the answer and moves on. A finished scenario earns a ★ (5 per topic), and a result card lists your answers and corrections.
 - **Yasashii Phrase "Practise in a conversation"** works the same way: 3 situations per pattern, 3 answers each, using the pattern.
 - Each reply comes with a correction card, a tip, and vocabulary you can save.
 - You can type, or press 🎤 to speak Japanese. Speech is transcribed locally with Kotoba-Whisper and lands in the box so you can check it before sending.
