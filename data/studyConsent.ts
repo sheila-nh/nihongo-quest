@@ -10,7 +10,7 @@ export const STUDY_INFO: { title: string; lines: string[] }[] = [
   {
     title: "What will I do?",
     lines: [
-      "5 short online sessions, one a day for 5 days, about 15–25 minutes each (depending on how fast you answer), on your phone or computer.",
+      "3 short online sessions, one a day for 3 days, about 10–20 minutes each (depending on how fast you answer), on your phone or computer.",
       "Practise a few Japanese phrases, answer some short questions, and say some sentences out loud.",
       "On the last day, a short chat with the researcher about your experience (about 10 minutes).",
       "The study closes on 15 December 2026: please join by 11 December and finish all 5 sessions by 15 December.",

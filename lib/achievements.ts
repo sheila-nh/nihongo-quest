@@ -102,9 +102,9 @@ async function isStudyAccount(userId: string): Promise<boolean> {
  * every participant reaches First hello, First correct, First pattern, 3-day streak, Chatterbox and Hard worker (six
  * badges, six wardrobe items) within the study.
  */
-// Plan 2 (from 11 Dec 2026, one pattern a day): 4 lessons × 10 drill answers = 40 by day 4; 4 scenarios × 3 answers = 12
-// messages, so Chatterbox at 10; First pattern on day 3
-const STUDY_TARGETS = { firstPattern: 3, chatterbox: 10, hardWorker: 40 };
+// The 3-day challenge (from 11 Dec 2026): 2 lessons × 10 drill answers = 20 by day 2; 2 scenarios × 3 answers = 6
+// messages; First pattern after a drill round on 2 patterns (day 2)
+const STUDY_TARGETS = { firstPattern: 2, chatterbox: 6, hardWorker: 20 };
 
 function badgesFor(s: ProfileStats, study = false, patternsPractised = 0): Badge[] {
   const chatter = study ? STUDY_TARGETS.chatterbox : 50;

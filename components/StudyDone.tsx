@@ -25,7 +25,7 @@ export default function StudyDone({ api, onContinue }: { api: AppApi; onContinue
         <p className="text-4xl">🎉</p>
         <p className="jp text-xl font-extrabold text-[var(--accent)]">おつかれさまでした！</p>
         <p className="text-lg font-extrabold">You&apos;ve finished the study</p>
-        <p className="mt-1 text-sm text-[var(--muted)]">All five days are done. Thank you very much for taking part!</p>
+        <p className="mt-1 text-sm text-[var(--muted)]">All your study days are done. Thank you very much for taking part!</p>
 
         <div className="mt-4 space-y-2 text-left text-sm">
           <p className="rounded-2xl bg-white/90 px-3 py-2">

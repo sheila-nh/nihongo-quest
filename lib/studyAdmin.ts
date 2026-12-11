@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { dayKey, shiftDay } from "@/lib/activity";
 import { TEST_COHORT, stageOf } from "@/lib/study";
-import { STUDY_DAYS, patternsOf } from "@/lib/studySchedule";
+import { patternsOf } from "@/lib/studySchedule";
 import { ALL_TEST_ITEMS } from "@/data/studyTests";
 import { APIR, SURVEY, BACKGROUND, CHECK, ATTENTION_ID, ATTENTION_ANSWER } from "@/data/studyQuestionnaires";
 
@@ -61,7 +61,8 @@ function progressOf(p: P): { daysDone: number; progress: string; last: Date | nu
   const lastDone = done.at(-1);
   const times = sessions.flatMap((s) => [s.startedAt, s.completedAt]).filter((d): d is Date => !!d);
   const last = times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null;
-  if (done.length === STUDY_DAYS) return { daysDone: done.length, progress: "Finished", last, nextOpenSince: null };
+  // Finished = the final day (the only session without a pattern set) is done
+  if (done.some((s) => s.set === null)) return { daysDone: done.length, progress: "Finished", last, nextOpenSince: null };
   if (open) return { daysDone: done.length, progress: `Day ${open.day} in progress`, last, nextOpenSince: null };
   if (lastDone) return { daysDone: done.length, progress: `Day ${lastDone.day} done`, last, nextOpenSince: shiftDay(dayKey(lastDone.completedAt!), 1) };
   return { daysDone: 0, progress: p.eligible ? "Not started" : "—", last, nextOpenSince: p.consentAt ? dayKey(p.consentAt) : null };

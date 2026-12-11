@@ -5,16 +5,28 @@ import { testsFor, type TestItem } from "@/data/studyTests";
 import {
   IMPLEMENTED_KINDS,
   LEARN_DRILLS,
-  STUDY_DAYS,
   STUDY_PATTERN_SLUGS,
+  STUDY_SETS_V2,
   patternsOf,
   TEST_PHASE,
   dayPlan,
   fixedMissionId,
   tasksFor,
   type Condition,
+  type TaskDef,
   type TaskKind,
 } from "@/lib/studySchedule";
+
+/**
+ * The 3-day challenge (from 11 Dec 2026): two learning days (one pattern each, moving Sakura one day and still Sakura
+ * the other, AB/BA by group), each ending with the API-R, then a final day (final check + questionnaire + chat).
+ * Days are laid out per participant from what they already did: someone with more learning days from the earlier
+ * 5-day plan keeps them, and a Sakura version that never got its API-R gets one more lesson in that version followed by
+ * the API-R at the start of the final day (no quizzes for that lesson, and it is not in the final check).
+ */
+export const LEARNING_DAYS = 2;
+type DayDef = { day: number; condition: Condition | null; set: number | null; protocol: number; final: boolean; tasks: TaskDef[] };
+type SessionRow = { day: number; set: number | null; protocol: number; condition: string | null; completedAt: Date | null; tasks: unknown };
 
 /** Study calendar date: Japan time for every participant (also Indonesia, where the day changes at 22:00 WIB), like the streaks */
 export function localDate(site: string, d = new Date()): string {
@@ -42,6 +54,8 @@ export type TaskDTO = {
 };
 export type DayDTO = {
   day: number;
+  /** The last day: final check, questionnaire (and, if needed, one more lesson + API-R first) */
+  final: boolean;
   status: "done" | "open" | "started" | "tomorrow" | "locked";
   condition: Condition | null;
   set: number | null;
@@ -67,12 +81,58 @@ export async function studyPreview(userId: string): Promise<boolean> {
   return !!u && list.includes(u.email.toLowerCase());
 }
 
-/** Is this user an eligible participant who hasn't finished day 5? (study limits apply) */
+/** Is this user an eligible participant who hasn't finished the final day? (study limits apply) */
 export async function studyActive(userId: string): Promise<boolean> {
   const p = await participant(userId);
   if (!p) return false;
-  const last = await prisma.studySession.findUnique({ where: { userId_day: { userId, day: STUDY_DAYS } }, select: { completedAt: true } });
-  return !last?.completedAt;
+  // The final day is the only session without a pattern set
+  const finalDone = await prisma.studySession.count({ where: { userId, set: null, completedAt: { not: null } } });
+  return finalDone === 0;
+}
+
+/** The participant's days, from the sessions they already have (see LEARNING_DAYS) */
+export function layoutDays(group: number, protocol: number, sessions: SessionRow[]): DayDef[] {
+  const learning = sessions.filter((s) => s.set !== null);
+  const nLearn = Math.max(LEARNING_DAYS, ...learning.map((s) => s.day));
+  const days: DayDef[] = [];
+  for (let day = 1; day <= nLearn; day++) {
+    const s = sessions.find((x) => x.day === day && x.set !== null);
+    if (s?.completedAt) {
+      // A finished day stays as it was done: its API-R only if one was actually answered that day
+      const doneKeys = (s.tasks ?? {}) as Record<string, string>;
+      const learn = tasksFor(group, day, s.protocol).filter((t) => t.kind !== "apir");
+      days.push({ day, condition: (s.condition as Condition | null) ?? null, set: s.set, protocol: s.protocol, final: false, tasks: [...learn, ...(doneKeys.apir ? [{ key: "apir", kind: "apir" as const }] : [])] });
+      continue;
+    }
+    const plan = s ? { condition: (s.condition as Condition | null) ?? null, set: s.set } : dayPlan(group, day);
+    const proto = s?.protocol ?? protocol;
+    const learn = tasksFor(group, day, proto).filter((t) => t.kind !== "apir");
+    days.push({ day, condition: plan.condition, set: plan.set, protocol: proto, final: false, tasks: [...learn, { key: "apir", kind: "apir" }] });
+  }
+  // A Sakura version without an API-R gets one more lesson in that version + the API-R on the final day
+  const covered = new Set(days.filter((d) => d.tasks.some((t) => t.kind === "apir")).map((d) => d.condition));
+  const missing = [...new Set(days.map((d) => d.condition))].find((c) => c && !covered.has(c)) ?? null;
+  const learned = new Set(days.flatMap((d) => (d.set ? patternsOf(d.protocol, d.set) : [])));
+  const extra = missing ? (Object.values(STUDY_SETS_V2).flat().find((slug) => !learned.has(slug)) ?? null) : null;
+  days.push({
+    day: nLearn + 1,
+    condition: missing,
+    set: null,
+    protocol,
+    final: true,
+    tasks: [
+      ...(extra ? [{ key: `learn:${extra}`, kind: "learn" as const, slug: extra }, { key: "apir", kind: "apir" as const }] : []),
+      { key: "delayed", kind: "test" },
+      { key: "survey", kind: "survey" },
+      { key: "interview", kind: "interview" },
+    ],
+  });
+  return days;
+}
+
+async function daysOf(userId: string, p: { group: number; protocol: number }) {
+  const sessions = await prisma.studySession.findMany({ where: { userId }, orderBy: { day: "asc" } });
+  return { sessions, defs: layoutDays(p.group, p.protocol, sessions) };
 }
 
 /**
@@ -81,9 +141,11 @@ export async function studyActive(userId: string): Promise<boolean> {
  */
 export async function allowedStudySlugs(userId: string): Promise<Set<string> | null> {
   if (!(await studyActive(userId))) return null;
-  const sessions = await prisma.studySession.findMany({ where: { userId, set: { not: null } }, select: { set: true, protocol: true, completedAt: true, tasks: true } });
-  const open = sessions.filter((s) => s.completedAt || ((s.tasks ?? {}) as Record<string, string>).pretest);
-  return new Set(open.flatMap((s) => patternsOf(s.protocol, s.set!)));
+  const sessions = await prisma.studySession.findMany({ where: { userId }, select: { set: true, protocol: true, completedAt: true, tasks: true, baseline: true } });
+  const open = sessions.filter((s) => s.set !== null && (s.completedAt || ((s.tasks ?? {}) as Record<string, string>).pretest));
+  // The final day's extra lesson (no pre-test) opens when that day starts: its pattern is in the session's baseline
+  const extra = sessions.filter((s) => s.set === null).flatMap((s) => Object.keys((s.baseline ?? {}) as object));
+  return new Set([...open.flatMap((s) => patternsOf(s.protocol, s.set!)), ...extra]);
 }
 
 /** The fixed scenario to use when a participant practises a study pattern (null = normal random pick) */
@@ -93,9 +155,8 @@ export async function studyMissionFor(userId: string, slug: string): Promise<str
 }
 
 /** Update the finished tasks of an open session from the database (drill answers, completed scenarios) */
-async function refreshSession(userId: string, group: number, session: { id: string; day: number; protocol: number; startedAt: Date; completedAt: Date | null; baseline: unknown; tasks: unknown }) {
+async function refreshSession(userId: string, group: number, session: { id: string; day: number; protocol: number; startedAt: Date; completedAt: Date | null; baseline: unknown; tasks: unknown }, defs: TaskDef[]) {
   const done = { ...((session.tasks ?? {}) as Record<string, string>) };
-  const defs = tasksFor(group, session.day, session.protocol);
   const detail: Record<string, { drills?: number; scenarioDone?: boolean; answered?: number; total?: number }> = {};
   const baseline = (session.baseline ?? {}) as Record<string, number>;
   for (const t of defs.filter((t) => t.kind === "learn")) {
@@ -130,14 +191,14 @@ async function refreshSession(userId: string, group: number, session: { id: stri
 export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
   const p = await participant(userId);
   if (!p) return null;
-  const sessions = await prisma.studySession.findMany({ where: { userId }, orderBy: { day: "asc" } });
+  const { sessions, defs: layout } = await daysOf(userId, p);
   const titles = new Map((await prisma.pattern.findMany({ where: { slug: { in: [...STUDY_PATTERN_SLUGS] } }, select: { slug: true, title: true } })).map((x) => [x.slug, x.title]));
   const today = localDate(p.site);
   const preview = await studyPreview(userId);
   const days: DayDTO[] = [];
   let prevDone: Date | null | undefined = undefined; // undefined = day 1 (nothing before it)
-  for (let day = 1; day <= STUDY_DAYS; day++) {
-    const { condition, set } = dayPlan(p.group, day);
+  for (const def of layout) {
+    const { day, condition, set } = def;
     const s = sessions.find((x) => x.day === day);
     let done: Record<string, string> = {};
     let detail: Record<string, { drills?: number; scenarioDone?: boolean; answered?: number; total?: number }> = {};
@@ -147,7 +208,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
         done = (s.tasks ?? {}) as Record<string, string>;
         completedAt = s.completedAt;
       } else {
-        const r = await refreshSession(userId, p.group, s);
+        const r = await refreshSession(userId, p.group, s, def.tasks);
         done = r.done;
         detail = r.detail;
         completedAt = r.completedAt ?? null;
@@ -160,8 +221,7 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
     else if (!prevDone) status = "locked";
     else status = localDate(p.site, prevDone) < today ? "open" : "tomorrow";
     let earlierDone = true;
-    // A started day keeps the plan it began with; days not started yet use the participant's plan
-    const tasks = tasksFor(p.group, day, s?.protocol ?? p.protocol).map<TaskDTO>((t) => {
+    const tasks = def.tasks.map<TaskDTO>((t) => {
       const dto: TaskDTO = {
         key: t.key,
         kind: t.kind,
@@ -176,10 +236,10 @@ export async function studyPlan(userId: string): Promise<StudyPlanDTO | null> {
       if (IMPLEMENTED_KINDS.has(t.kind) && !done[t.key]) earlierDone = false;
       return dto;
     });
-    days.push({ day, status, condition, set, tasks });
+    days.push({ day, final: def.final, status, condition, set, tasks });
     prevDone = completedAt;
   }
-  const finished = days[STUDY_DAYS - 1].status === "done";
+  const finished = days.at(-1)!.status === "done";
   const { STUDY_END_DATE } = await import("@/lib/study");
   return { active: !finished, finished, group: p.group, days, end: STUDY_END_DATE };
 }
@@ -202,11 +262,13 @@ export async function startStudyDay(userId: string, day: number, userAgent: stri
   const dates = await studyDates();
   if (!dates.open) return { error: `The study closed on ${prettyDate(dates.close)}. Thank you for taking part!` };
   const p = (await prisma.studyParticipant.findUnique({ where: { userId } }))!;
-  const slugs = d.set ? patternsOf(p.protocol, d.set) : [];
+  const def = layoutDays(plan.group, p.protocol, await prisma.studySession.findMany({ where: { userId } })).find((x) => x.day === day)!;
+  // Baseline drill counts for this day's lessons (also the final day's extra lesson, which marks it as open)
+  const slugs = def.tasks.filter((t) => t.kind === "learn").map((t) => t.slug!);
   const progress = await prisma.patternProgress.findMany({ where: { userId, pattern: { slug: { in: slugs } } }, select: { attempts: true, pattern: { select: { slug: true } } } });
   const baseline = Object.fromEntries(slugs.map((slug) => [slug, progress.find((x) => x.pattern.slug === slug)?.attempts ?? 0]));
   await prisma.studySession.create({
-    data: { userId, day, set: d.set, condition: d.condition, protocol: p.protocol, localDate: localDate(p.site), baseline, device: deviceOf(userAgent) },
+    data: { userId, day, set: def.set, condition: def.condition, protocol: def.protocol, localDate: localDate(p.site), baseline, device: deviceOf(userAgent) },
   });
   // Fixed settings during the study (docx 20.4): polite, romaji + kana, translation, voice on, normal speed
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { settings: true } });
@@ -229,12 +291,13 @@ export async function openTask(userId: string, day: number, key: string): Promis
 
 /**
  * The items of a test task for this participant: pre/post = the day's set in the plan that day was started with;
- * delayed = every set learned on days 1–4, each in its own plan (a participant may have day 1 in plan 1 and days 2–4
- * in plan 2), with the condition it was learned in.
+ * delayed (final check) = every set learned on a learning day, each in its own plan (a participant may have day 1 in
+ * plan 1 and later days in plan 2), with the condition it was learned in.
  */
 export async function testItemsFor(userId: string, group: number, day: number, key: string): Promise<{ item: TestItem; set: number; protocol: number; condition: Condition | null }[]> {
   if (key === "delayed") {
-    const learned = await prisma.studySession.findMany({ where: { userId, day: { lt: STUDY_DAYS }, set: { not: null } }, orderBy: { day: "asc" }, select: { set: true, protocol: true, condition: true } });
+    // Every learning day (the final day's extra lesson has no pre-test, so it is not in the final check)
+    const learned = await prisma.studySession.findMany({ where: { userId, set: { not: null } }, orderBy: { day: "asc" }, select: { set: true, protocol: true, condition: true } });
     return learned.flatMap((s) => testsFor(s.protocol, s.set!).map((item) => ({ item, set: s.set!, protocol: s.protocol, condition: (s.condition as Condition | null) ?? null })));
   }
   const s = await prisma.studySession.findUnique({ where: { userId_day: { userId, day } }, select: { set: true, protocol: true, condition: true } });

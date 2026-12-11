@@ -48,7 +48,7 @@ export function TestRunner({ api, day, taskKey, onDone }: { api: AppApi; day: nu
             ? "This check shows what you can already do before today's lesson. Most people don't know these yet, and that's exactly the point."
             : taskKey === "posttest"
               ? "This check shows what you can do right after today's lesson."
-              : "This check shows what you still remember a few days later."}{" "}
+              : "This check shows what you remember from your lessons."}{" "}
           Please answer <b>on your own</b>, without a dictionary, a translator or AI. Your honest answers are what make the study useful.
         </p>
         {/* Complete beginners found the checks discouraging (Dec 2026): say plainly that not knowing is expected */}
@@ -521,7 +521,7 @@ export function WardrobePreview() {
     <div className="space-y-2 rounded-2xl border-[1.5px] border-[var(--pink)] bg-[var(--accent-soft)] p-3 text-sm">
       <p className="font-bold">👗 Sakura&apos;s wardrobe in the full app</p>
       <p>
-        You unlocked <b>{unlocked}</b> of <b>{items.length}</b> items in these five days. In the full app, every badge unlocks a new outfit, hairstyle,
+        You unlocked <b>{unlocked}</b> of <b>{items.length}</b> items during the study. In the full app, every badge unlocks a new outfit, hairstyle,
         background or accessory for Sakura.
       </p>
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">

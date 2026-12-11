@@ -91,9 +91,10 @@ export async function studyDates() {
   const { dayKey, shiftDay } = await import("@/lib/activity");
   const today = dayKey();
   const close = STUDY_CLOSE_DATE > STUDY_END_DATE ? STUDY_CLOSE_DATE : STUDY_END_DATE;
-  const joinUntil = shiftDay(close, -4);
+  // Three daily sessions (the 3-day challenge): the last day to join is 2 days before the close
+  const joinUntil = shiftDay(close, -2);
   // end / lastJoin = the dates shown; joinOpen / open = what the app enforces
-  return { today, end: STUDY_END_DATE, lastJoin: shiftDay(STUDY_END_DATE, -4), close, joinOpen: today <= joinUntil, open: today <= close };
+  return { today, end: STUDY_END_DATE, lastJoin: shiftDay(STUDY_END_DATE, -2), close, joinOpen: today <= joinUntil, open: today <= close };
 }
 
 /** "15 December 2026" */
