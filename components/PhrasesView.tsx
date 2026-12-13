@@ -14,7 +14,7 @@ import Confetti from "./Confetti";
 import { isPhone } from "@/lib/device";
 import { Seg } from "./AppShell";
 import type { AppApi } from "./useApp";
-import { LEARNED_AT, LEVEL_NAMES, SLOT_LABELS, type CheckDTO, type DrillDTO, type PatternDetail, type PatternSummary, type Rendered } from "@/lib/phraseTypes";
+import { LEARNED_AT, LEVEL_NAMES, SLOT_LABELS, type CheckDTO, type DrillDTO, type Kotoba, type PatternDetail, type PatternSummary, type Rendered } from "@/lib/phraseTypes";
 
 /** Plain-text title for the <select> (options can't hold furigana): "〜をください (~o kudasai)" */
 const titleText = (p: PatternSummary, s: { scriptMode: string }) =>
@@ -212,6 +212,11 @@ function PatternView({
   const [p, setP] = useState<PatternDetail | null>(null);
   /** The drill's results card is showing (the practise card below would repeat its button) */
   const [roundDone, setRoundDone] = useState(false);
+  /** Kotoba: the 3 new words come first on a pattern's first visit (not during the study); then the walkthrough */
+  const [kotobaIntro, setKotobaIntro] = useState(false);
+  /** The previous lesson's 3 words, for a quick review at the top */
+  const [review, setReview] = useState<Kotoba[] | null>(null);
+  const useKotoba = !api.studyActive;
   const [error, setError] = useState<string | null>(null);
   // Lesson: sections appear one by one while Sakura explains them
   const [revealed, setRevealed] = useState(Infinity);
@@ -286,8 +291,15 @@ function PatternView({
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
       .then((d: PatternDetail) => {
         setP(d);
-        // First visit to a pattern: Sakura walks through it. Afterwards everything shows at once (▶ Explain again replays it)
-        if (d.attempts === 0) void play(buildLesson(d, apiRef.current.settings.register));
+        const kotobaOn = !apiRef.current.studyActive && d.kotoba?.length > 0;
+        if (kotobaOn) {
+          const last = readLastKotoba(apiRef.current.user?.email);
+          if (last && last.slug !== slug && last.words.length) setReview(last.words);
+        }
+        // First visit to a pattern: the 3 kotoba first, then Sakura walks through it. Afterwards everything shows at
+        // once (▶ Explain again replays it)
+        if (d.attempts === 0 && kotobaOn) setKotobaIntro(true);
+        else if (d.attempts === 0) void play(buildLesson(d, apiRef.current.settings.register));
         else api.say(`「${d.title}」(${d.titleRendered.romaji}) — ${d.meaning}. Tap ▶ if you want me to explain again ✨`);
       })
       .catch((e) => setError(e.message));
@@ -343,6 +355,7 @@ function PatternView({
                 api.stageTopEl,
               )}
             {!playing &&
+              !kotobaIntro &&
               api.stageCornerEl &&
               createPortal(
                 <button onClick={() => void play(steps)} className="btn btn-pink pop h-9 shadow-md max-sm:!px-3 max-sm:text-sm" title="Sakura explains this pattern step by step">
@@ -359,7 +372,7 @@ function PatternView({
             <span className="rounded-full bg-[var(--sky-soft)] px-3 py-0.5 text-xs font-bold">
               Level {p.level} · {LEVEL_NAMES[p.level]?.name}
             </span>
-            {!playing && (
+            {!playing && !kotobaIntro && (
               <button onClick={() => void play(steps)} className="btn btn-pink ml-auto" title="Sakura explains this pattern step by step">
                 ▶ Explain again
               </button>
@@ -387,6 +400,23 @@ function PatternView({
             api.stageCornerEl,
           )}
 
+        {useKotoba && review && <KotobaReview api={api} words={review} onDone={() => setReview(null)} />}
+        {useKotoba && p.kotoba?.length > 0 &&
+          (kotobaIntro ? (
+            <KotobaIntro
+              api={api}
+              words={p.kotoba}
+              onDone={() => {
+                setKotobaIntro(false);
+                saveLastKotoba(api.user?.email, slug, p.kotoba);
+                void play(buildLesson(p, api.settings.register));
+              }}
+            />
+          ) : (
+            <KotobaRow api={api} words={p.kotoba} />
+          ))}
+        {!kotobaIntro && (
+          <>
         <section data-section="intro" className={`rounded-2xl border-[1.5px] border-[var(--line)] bg-white p-5 ${focus("intro")}`}>
           {p.alias && <div className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">{p.alias}</div>}
           <h1 className="text-3xl font-extrabold text-[var(--accent)]">
@@ -449,7 +479,7 @@ function PatternView({
 
         {shown("drill") && (
           <div data-section="drill" className={`space-y-5 rounded-2xl ${focus("drill")}`}>
-            <Drill slug={slug} api={api} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} next={next} onRoundDone={setRoundDone} />
+            <Drill slug={slug} api={api} kotoba={useKotoba ? p.kotoba?.map((k) => k.item) : undefined} initialCorrect={p.correct} templates={[p.politeTemplate, p.casualTemplate]} onProgress={(c) => onProgress(slug, c)} next={next} onRoundDone={setRoundDone} />
 
             {/* Hidden while the round's results card shows the same button, and during the study (the card and the plan lead there) */}
             {!roundDone && !api.studyActive && (
@@ -461,6 +491,8 @@ function PatternView({
             </section>
             )}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
@@ -554,9 +586,12 @@ function Drill({
   onProgress,
   next,
   onRoundDone,
+  kotoba,
 }: {
   slug: string;
   api: AppApi;
+  /** The lesson's 3 kotoba: each round starts with them, each twice */
+  kotoba?: string[];
   onRoundDone?: (done: boolean) => void;
   initialCorrect: number;
   /** Polite and casual templates: their fixed parts (をください…) help speech recognition hear the ending */
@@ -601,10 +636,23 @@ function Drill({
     if (shownItems.current > 0 && !result) reveal("nearest");
   }, [typeThis]); // eslint-disable-line react-hooks/exhaustive-deps -- only on the switch
 
+  /** The kotoba still to come at the start of this round (each twice, shuffled, never the same word twice in a row) */
+  const kotobaQueue = useRef<string[]>([]);
+  const planKotoba = () => {
+    if (!kotoba?.length) return [];
+    const shuffle = (a: string[]) => [...a].sort(() => Math.random() - 0.5);
+    const first = shuffle(kotoba);
+    let second = shuffle(kotoba);
+    if (second[0] === first[first.length - 1]) second = [...second.slice(1), second[0]];
+    return [...first, ...second];
+  };
+
   const load = (exclude?: string) => {
     const seen = readSeen(slug);
     const qs = new URLSearchParams();
     if (exclude) qs.set("exclude", exclude);
+    const want = kotobaQueue.current.shift();
+    if (want) qs.set("want", want);
     seen.forEach((i) => qs.append("seen", i));
     return fetch(`/api/phrases/${slug}/drill?${qs}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Error ${r.status}`))))
@@ -625,6 +673,7 @@ function Drill({
   };
 
   useEffect(() => {
+    kotobaQueue.current = planKotoba();
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- first drill once per pattern
   }, [slug]);
@@ -765,6 +814,7 @@ function Drill({
   };
 
   const anotherRound = () => {
+    kotobaQueue.current = planKotoba();
     setRound([]);
     setSummary(false);
     onRoundDone?.(false);
@@ -968,6 +1018,132 @@ function Drill({
           )}
         </>
       )}
+    </section>
+  );
+}
+
+// ---------- Kotoba: the lesson's 3 new words ----------
+
+/** The previous lesson's kotoba, for the next lesson's quick review (per account, in this browser) */
+type LastKotoba = { slug: string; words: Kotoba[] };
+const lastKotobaKey = (email?: string | null) => `kotoba-last:${email ?? ""}`;
+function readLastKotoba(email?: string | null): LastKotoba | null {
+  try {
+    const v = localStorage.getItem(lastKotobaKey(email));
+    return v ? (JSON.parse(v) as LastKotoba) : null;
+  } catch {
+    return null;
+  }
+}
+function saveLastKotoba(email: string | null | undefined, slug: string, words: Kotoba[]) {
+  try {
+    localStorage.setItem(lastKotobaKey(email), JSON.stringify({ slug, words }));
+  } catch {}
+}
+
+/** Sakura says the word, then its meaning (English voice) */
+function speakKotoba(api: AppApi, k: Kotoba) {
+  api.stopSpeaking();
+  void (async () => {
+    await api.speak(k.form, { id: `kotoba:${k.item}`, mood: "happy" });
+    await api.speak(k.label, { id: `kotoba:${k.item}`, lang: "en" });
+  })();
+}
+
+/** First visit to a pattern: the 3 kotoba one by one (listen, optionally repeat), then the pattern */
+function KotobaIntro({ api, words, onDone }: { api: AppApi; words: Kotoba[]; onDone: () => void }) {
+  const [i, setI] = useState(0);
+  const k = words[i];
+  const apiRef = useRef(api);
+  useEffect(() => {
+    apiRef.current = api;
+  });
+  useEffect(() => {
+    const a = apiRef.current;
+    a.say(i === 0 ? `New words first! ${words.length} kotoba for this lesson ✨` : `Word ${i + 1}: ${k.label}`);
+    if (a.settings.autoSpeak) speakKotoba(a, k);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per word
+  }, [i]);
+  const last = i === words.length - 1;
+  return (
+    <section className="pop rounded-2xl border-[1.5px] border-[var(--pink)] bg-gradient-to-b from-white to-[var(--accent-soft)] p-5">
+      <div className="flex items-center">
+        <p className="text-xs font-bold uppercase tracking-wide text-[var(--accent)]">Kotoba · {words.length} new words</p>
+        <span className="ml-auto flex gap-1.5">
+          {words.map((w, j) => (
+            <span key={w.item} className={`h-2.5 w-2.5 rounded-full ${j <= i ? "bg-[var(--accent)]" : "bg-[var(--line)]"}`} />
+          ))}
+        </span>
+      </div>
+      <div key={k.item} className="pop mt-4 flex flex-col items-center gap-2 text-center">
+        <div className="text-4xl font-extrabold">
+          <JpText {...k.rendered} settings={api.settings} size="lg" />
+        </div>
+        <p className="text-lg text-[var(--muted)]">{k.label}</p>
+        <div className="mt-2 flex items-center gap-4">
+          <SpeakButton playing={api.speakingId === `kotoba:${k.item}`} onClick={() => speakKotoba(api, k)} title="Listen" />
+          {/* Repeating is optional, like the examples */}
+          <ShadowExample api={api} target={k.form} />
+        </div>
+        <p className="text-xs text-[var(--muted)]">Listen, and say it if you like 🎤</p>
+      </div>
+      <div className="mt-5 flex justify-center">
+        <button
+          onClick={() => {
+            api.stopSpeaking();
+            if (last) onDone();
+            else setI(i + 1);
+          }}
+          className="btn-primary btn-pink"
+        >
+          {last ? "Let's learn the pattern →" : "Next word →"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** After the first visit: the lesson's kotoba as a compact row (tap to hear) */
+function KotobaRow({ api, words }: { api: AppApi; words: Kotoba[] }) {
+  return (
+    <section className="rounded-2xl border-[1.5px] border-[var(--line)] bg-white px-4 py-3">
+      <p className="text-xs font-bold uppercase tracking-wide text-[var(--muted)]">Kotoba</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {words.map((k) => (
+          <button key={k.item} onClick={() => speakKotoba(api, k)} className="flex items-center gap-2 rounded-2xl bg-[var(--accent-soft)] px-3 py-1.5 text-left hover:brightness-95" title="Listen">
+            <span className="text-[var(--accent)]">🔊</span>
+            <span>
+              <JpText {...k.rendered} settings={api.settings} size="sm" />
+              <span className="block text-xs text-[var(--muted)]">{k.label}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The next lesson opens with a quick review of the previous lesson's 3 words */
+function KotobaReview({ api, words, onDone }: { api: AppApi; words: Kotoba[]; onDone: () => void }) {
+  return (
+    <section className="pop rounded-2xl border-[1.5px] border-dashed border-[var(--sky)] bg-[var(--sky-soft)] px-4 py-3">
+      <div className="flex items-center">
+        <p className="text-sm font-bold">🔁 Quick review: last lesson&apos;s words</p>
+        <button onClick={onDone} className="btn ml-auto text-xs">
+          Got it ✓
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {words.map((k) => (
+          <button key={k.item} onClick={() => speakKotoba(api, k)} className="flex items-center gap-2 rounded-2xl bg-white px-3 py-1.5 text-left hover:brightness-95" title="Listen">
+            <span className="text-[var(--sky)]">🔊</span>
+            <span>
+              <JpText {...k.rendered} settings={api.settings} size="sm" />
+              <span className="block text-xs text-[var(--muted)]">{k.label}</span>
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

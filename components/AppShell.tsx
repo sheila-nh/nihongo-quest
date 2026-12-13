@@ -10,6 +10,7 @@ import ConversationView from "./ConversationView";
 import PhrasesView from "./PhrasesView";
 import HomeView from "./HomeView";
 import StudyPlanView from "./StudyPlanView";
+import PitchView from "./PitchView";
 import StudyDone, { StudyDoneBanner } from "./StudyDone";
 import type { StudyPlanDTO } from "@/lib/studyPlan";
 import BadgePopup from "./BadgePopup";
@@ -30,7 +31,7 @@ import { pickReaction, type PokeReaction, type PokeRegion } from "@/lib/pokeReac
 const Avatar = dynamic(() => import("./Avatar"), { ssr: false });
 const PerxonaStage = dynamic(() => import("./PerxonaStage"), { ssr: false });
 
-type Tab = "home" | "chat" | "phrases" | "words" | "profile";
+type Tab = "home" | "chat" | "phrases" | "words" | "profile" | "pitch";
 
 export default function AppShell() {
   const avatarRef = useRef<AvatarHandle>(null);
@@ -39,7 +40,9 @@ export default function AppShell() {
   const router = useRouter();
 
   // After login: the home road map (also behind the logo)
-  const [tab, setTab] = useState<Tab>("home");
+  // /pitch: Sakura presents the pitch video script (PitchView); header and mode bar hidden for a clean recording
+  const [tab, setTab] = useState<Tab>(() => (typeof window !== "undefined" && window.location.pathname === "/pitch" ? "pitch" : "home"));
+  const pitch = tab === "pitch";
   // Research study: an enrolled participant who hasn't finished day 5 sees the study plan instead of Home (lib/studyPlan.ts)
   const [studyActive, setStudyActive] = useState(false);
   // Condition B of the latest study day started: Sakura is shown still (Avatar `still`)
@@ -419,7 +422,7 @@ export default function AppShell() {
         />
       )}
       {/* ── Header ── */}
-      <header className="relative z-20 flex items-stretch gap-2 border-b border-[var(--line)] bg-white/95 px-3 shadow-[0_2px_10px_rgb(91_67_57/0.06)] sm:gap-4 sm:px-5">
+      <header className={`relative z-20 ${pitch ? "hidden" : "flex"} items-stretch gap-2 border-b border-[var(--line)] bg-white/95 px-3 shadow-[0_2px_10px_rgb(91_67_57/0.06)] sm:gap-4 sm:px-5`}>
         <Logo onClick={() => setTab("home")} />
         <nav className="flex min-w-0 flex-1 items-stretch">
           <HeaderTab
@@ -459,7 +462,7 @@ export default function AppShell() {
       </header>
 
       {/* ── Mode bar ── */}
-      <div className={`items-center gap-1.5 px-3 pt-2 sm:flex sm:flex-wrap sm:gap-3 sm:px-5 sm:pt-2 ${learning ? "flex" : "hidden"}`}>
+      <div className={`items-center gap-1.5 px-3 pt-2 sm:flex-wrap sm:gap-3 sm:px-5 sm:pt-2 ${pitch ? "hidden" : `sm:flex ${learning ? "flex" : "hidden"}`}`}>
         {/* Yasashii Phrase is the main feature, so it comes first */}
         {!studyActive && <ModeButton active={tab === "phrases"} onClick={() => setTab("phrases")} img="/img/mode-phrase" label="Yasashii Phrase" tint="pink" phoneHidden={!learning} />}
         {!studyActive && <ModeButton active={tab === "chat"} onClick={() => setTab("chat")} img="/img/mode-conversation" label="Conversation" tint="sky" phoneHidden={!learning} />}
@@ -578,6 +581,7 @@ export default function AppShell() {
             ))}
           {tab === "phrases" && <PhrasesView key={phrasesKey} api={api} initialSlug={patternToOpen} onOpened={() => setPatternToOpen(null)} />}
           {tab === "words" && <WordsView api={api} />}
+          {tab === "pitch" && <PitchView api={api} />}
           {tab === "profile" && <ProfileView api={api} />}
         </main>
       </div>

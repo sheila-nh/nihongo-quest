@@ -137,14 +137,16 @@ export async function askTutor(system: string, history: HistoryItem[]): Promise<
     schema: REPLY_SCHEMA,
     schemaName: "tutor_reply",
     temperature: 0.7,
-    maxTokens: 700,
+    maxTokens: 1200, // 700 cut long replies (Japanese + correction + vocab) mid-JSON, 12 Dec 2026
   });
   const reply = normalizeReply(content);
   const lastLearner = [...history].reverse().find((h) => h.role === "user")?.content;
   return { ...reply, correction: await realCorrection(reply.correction, typeof lastLearner === "string" ? lastLearner : undefined) };
 }
 
-/** Pull the first JSON object out of a reply (models sometimes wrap it in ```json fences or add text) */
+/** Pull the first JSON object out of a reply (models sometimes wrap it in ```json fences or add text). A reply cut off
+ * by the token limit is repaired: everything up to the last complete field is kept and the open strings, objects and
+ * arrays are closed (a learner once saw the raw, truncated JSON in Ask Sakura). */
 function parseJSON<T>(raw: string): Partial<T> | null {
   try {
     return JSON.parse(raw);
@@ -157,13 +159,54 @@ function parseJSON<T>(raw: string): Partial<T> | null {
         /* fall through */
       }
     }
-    return null;
+    return repairTruncatedJSON(raw) as Partial<T> | null;
   }
+}
+
+/** Close a JSON object that stops mid-way. Tries the whole text first, then cuts back to each earlier comma. */
+export function repairTruncatedJSON(raw: string): unknown | null {
+  const start = raw.indexOf("{");
+  if (start < 0) return null;
+  const text = raw.slice(start);
+  const stack: string[] = [];
+  const cuts: { at: number; closers: string }[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if (ch === "}" || ch === "]") stack.pop();
+    else if (ch === ",") cuts.push({ at: i, closers: [...stack].reverse().join("") });
+    if (stack.length === 0) break;
+  }
+  const attempts: string[] = [];
+  // The text as it is, with the open string and brackets closed (works when it stopped inside a finished value)
+  attempts.push(text.replace(/[\s,:]+$/, "") + (inString ? '"' : "") + [...stack].reverse().join(""));
+  // Otherwise drop the unfinished last field: cut at each earlier comma, newest first
+  for (const c of cuts.reverse()) attempts.push(text.slice(0, c.at) + c.closers);
+  for (const a of attempts) {
+    try {
+      const v = JSON.parse(a);
+      if (v && typeof v === "object") return v;
+    } catch {
+      /* next */
+    }
+  }
+  return null;
 }
 
 /** Accept whatever the model produced and coerce it into a safe TutorReplyRaw */
 function normalizeReply(raw: string): TutorReplyRaw {
-  const obj: Partial<TutorReplyRaw> = parseJSON<TutorReplyRaw>(raw) ?? { japanese: raw.trim() };
+  // Unreadable output that looks like JSON is never shown as speech (the fallback line below is used instead)
+  const obj: Partial<TutorReplyRaw> = parseJSON<TutorReplyRaw>(raw) ?? (raw.trim().startsWith("{") ? {} : { japanese: raw.trim() });
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const c = (obj.correction ?? {}) as Partial<TutorReplyRaw["correction"]>;
   return {
@@ -218,7 +261,7 @@ export async function judgeMissionAnswer(input: {
     schema: MISSION_SCHEMA,
     schemaName: "mission_judgement",
     temperature: 0.4,
-    maxTokens: 500,
+    maxTokens: 900,
   });
   const obj = (parseJSON<MissionJudgement>(content) ?? {}) as Partial<MissionJudgement>;
   const base = normalizeReply(JSON.stringify({ ...obj, japanese: obj.reaction ?? "" }));

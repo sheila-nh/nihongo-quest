@@ -130,6 +130,37 @@ export function randomDrill(p: PatternLike & { politeTemplate: string }, exclude
   return null;
 }
 
+/**
+ * The lesson's 3 kotoba (new words): the first usable drill items, the same for everyone, with the ready-made form
+ * and meaning the drill shows. The drill round then starts with these three (see drillFor).
+ */
+export function kotobaFor(p: PatternLike & { politeTemplate: string }): { item: string; form: string; label: string }[] {
+  const out: { item: string; form: string; label: string }[] = [];
+  for (const i of p.drillItems) {
+    if (out.length >= 3) break;
+    const d = buildDrill(p, pairFor(p, i));
+    if (!d) continue;
+    // A kotoba is the word itself, not the drill's ready-made form: verbs in the dictionary form with "to …"
+    // (食べる "to eat", not 食べ "eat · ます-stem"), nouns without the cue's preposition (カード "card", not "by card")
+    const v = verbByDict.get(i);
+    if (v) out.push({ item: i, form: v.dict, label: `to ${v.en}` });
+    else out.push({ item: i, form: d.pieces[0].form, label: d.pieces[0].label.replace(/^(by|in) /, "") });
+  }
+  return out;
+}
+
+/** 〜たり〜たり needs two verbs: pair the item with another one */
+function pairFor(p: PatternLike & { politeTemplate: string }, item: string): string {
+  if (!p.politeTemplate.includes("{ta2}")) return item;
+  const others = p.drillItems.filter((i) => i !== item);
+  return `${item}|${others[Math.floor(Math.random() * others.length)] ?? item}`;
+}
+
+/** A drill for one chosen item (a kotoba), or null if it can't be built */
+export function drillFor(p: PatternLike & { politeTemplate: string }, item: string) {
+  return p.drillItems.includes(item) ? buildDrill(p, pairFor(p, item)) : null;
+}
+
 // ---------- answer checking ----------
 
 const PUNCT = /[\s。、．，！？!?.,・~〜「」『』"'’`\-ー_]/g;

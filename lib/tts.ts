@@ -250,6 +250,9 @@ const VOICEVOX_SPEAKER = Number(process.env.VOICEVOX_SPEAKER || 8);
 /** A touch slower than native for learners; the "slow voice" setting slows down further */
 const VOICEVOX_SPEED = Number(process.env.VOICEVOX_SPEED || 0.95);
 const VOICEVOX_SLOW_SPEED = Number(process.env.VOICEVOX_SLOW_SPEED || 0.75);
+/** Liveliness: intonation (1 = default, higher = more expressive) and pitch shift (0 = default), e.g. for the pitch video */
+const VOICEVOX_INTONATION = Number(process.env.VOICEVOX_INTONATION || 1);
+const VOICEVOX_PITCH = Number(process.env.VOICEVOX_PITCH || 0);
 const KOKORO_URL = (process.env.KOKORO_URL || "http://localhost:8880").replace(/\/+$/, "");
 const KOKORO_VOICE = process.env.KOKORO_VOICE || "af_heart";
 const KOKORO_SPEED = Number(process.env.KOKORO_SPEED || 1);
@@ -291,7 +294,7 @@ async function voicevoxText(text: string): Promise<string> {
 }
 
 type VoicevoxMora = { consonant: string | null; consonant_length: number | null; vowel: string; vowel_length: number };
-type VoicevoxQuery = { accent_phrases: { moras: VoicevoxMora[]; pause_mora: VoicevoxMora | null }[]; speedScale: number; prePhonemeLength: number; postPhonemeLength: number };
+type VoicevoxQuery = { accent_phrases: { moras: VoicevoxMora[]; pause_mora: VoicevoxMora | null }[]; speedScale: number; intonationScale?: number; pitchScale?: number; prePhonemeLength: number; postPhonemeLength: number };
 
 async function voicevoxTTS(text: string, slow: boolean): Promise<Speech> {
   const speaker = String(VOICEVOX_SPEAKER);
@@ -308,6 +311,8 @@ async function voicevoxTTS(text: string, slow: boolean): Promise<Speech> {
   if (!q.ok) throw new Error(`VOICEVOX audio_query ${q.status}: ${(await q.text()).slice(0, 200)}`);
   const query = (await q.json()) as VoicevoxQuery;
   query.speedScale = slow ? VOICEVOX_SLOW_SPEED : VOICEVOX_SPEED;
+  query.intonationScale = VOICEVOX_INTONATION;
+  query.pitchScale = VOICEVOX_PITCH;
   const first = query.accent_phrases[0];
   if (leadParticle && first?.moras[0]) {
     const m = first.moras[0];

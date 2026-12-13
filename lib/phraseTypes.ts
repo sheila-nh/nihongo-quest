@@ -18,7 +18,11 @@ export type PatternSummary = {
   correct: number;
 };
 
+/** One of a lesson's 3 new words (kotoba), shown before the pattern and used first in the drill */
+export type Kotoba = { item: string; form: string; label: string; rendered: Rendered };
+
 export type PatternDetail = PatternSummary & {
+  kotoba: Kotoba[];
   form: string;
   note: string;
   noteRendered: MixedSegment[];

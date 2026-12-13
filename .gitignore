@@ -57,3 +57,6 @@ next-env.d.ts
 /CLAUDE.md
 /AGENTS.md
 .claude/
+
+# Pitch video script and narration (quotes field-test participants; never public)
+/public/pitch/

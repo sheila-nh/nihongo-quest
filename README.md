@@ -30,6 +30,7 @@ Since 5 December 2026, international students living in Japan have used Nihongo 
 | Most testers were complete beginners, and the verb-form patterns were too hard | One starter phrase a day built on a noun (〜をください, 〜はありますか, 〜はどこですか, 〜でお願いします) |
 | Many stopped after the first day of a five-day plan | A 3-day challenge of 10–20 minutes a day |
 | The check before a lesson felt impossible for beginners | The checks say plainly that not knowing yet is expected, and how to skip |
+| Beginners didn't know the words the patterns use ("I couldn't understand, so how will I answer the question?") | **Kotoba: 3 new words before every lesson.** Sakura says each word and its meaning, you can repeat it out loud, the first drill questions use those words, and the next lesson opens with a quick review |
 | Sakura took too long to appear on phones | Lighter models served compressed from Cloudflare R2 (about 4–5 MB per outfit instead of 10–12 MB) |
 | Too many buttons after a drill; unclear what to do next | One clear next step and a linear day plan |
 | Japanese-only messages (やったね！) confused learners with no Japanese | English wherever a beginner has to act |
@@ -53,6 +54,7 @@ Learn **one pattern at a time: verb form + attachment = a useful phrase**. Learn
 - **54 patterns in 9 levels.** Level 0 has starter phrases built on nouns (〜をください, 〜はどこですか). Levels 1–8 are grouped by verb form: ます-stem, て, ない, た, dictionary form, can-form, let's-form and ば.
 - **No conjugation rules to learn.** The learner is always shown the verb form already conjugated.
 - Each pattern page shows:
+  - **Kotoba · 3 new words** first: on your first visit Sakura introduces the lesson's three new words one by one (word, reading, meaning; tap 🔊 to hear it again, 🎤 to repeat it if you like). Verbs appear in the dictionary form (食べる "to eat"). Each drill round starts with these three words, and the next lesson opens with a quick review of them.
   - the formula, e.g. **[て-form] + ください**
   - a usage note
   - example sentences you can play aloud
